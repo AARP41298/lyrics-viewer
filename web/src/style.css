@@ -5,6 +5,7 @@
   --mid: rgba(255, 255, 255, 0.6);
   --accent: #ff4e45;
   --roman-scale: 0.7;
+  --font-scale: 1;
   font-family: system-ui, -apple-system, 'Roboto', sans-serif;
   color-scheme: dark;
 }
@@ -75,16 +76,24 @@ svg[hidden] { display: none; }
 
 #lyrics {
   flex: 1;
+  /* Let the pane shrink (settings open) instead of pushing the controls off-screen. */
+  min-height: 0;
+  /* offsetParent for the lines, so centering math is relative to this pane. */
+  position: relative;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 35vh 20px;
+  padding: 0 20px;
   scroll-behavior: auto;
   overscroll-behavior: contain;
 }
+/* Room to center the first/last line. Spacers rather than padding, because
+   padding would stop the pane from shrinking when the settings are open. */
+#lyrics::before,
+#lyrics::after { content: ''; display: block; height: 35vh; }
 
 .line {
   margin: 0 0 22px;
-  font-size: 1.55rem;
+  font-size: calc(1.55rem * var(--font-scale));
   font-weight: 700;
   line-height: 1.25;
   color: var(--dim);
@@ -106,7 +115,7 @@ svg[hidden] { display: none; }
 .line.current .word { color: var(--dim); }
 .line.current .word.sung { color: var(--fg); }
 
-.plain .line { font-size: 1.2rem; font-weight: 500; color: var(--mid); }
+.plain .line { font-size: calc(1.2rem * var(--font-scale)); font-weight: 500; color: var(--mid); }
 
 .message {
   color: var(--mid);
@@ -132,7 +141,7 @@ svg[hidden] { display: none; }
 #seek { flex: 1; accent-color: var(--fg); height: 24px; }
 .buttons { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 4px; }
 
-#picker {
+.overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.6);
@@ -140,7 +149,14 @@ svg[hidden] { display: none; }
   align-items: flex-end;
   z-index: 10;
 }
-#picker[hidden] { display: none; }
+.overlay[hidden] { display: none; }
+button.link { background: none; padding: 4px 0; align-self: flex-start; color: var(--mid); text-decoration: underline; }
+.credits-body { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; line-height: 1.4; }
+.credits-body p { margin: 0; }
+.credits-body .small { color: var(--mid); font-size: 0.85rem; }
+.credit { display: flex; flex-direction: column; gap: 2px; }
+.credit a { color: var(--accent); font-weight: 600; font-size: 1.05rem; text-decoration: none; }
+.credit span { color: var(--mid); font-size: 0.9rem; }
 .sheet {
   background: #141414;
   width: 100%;

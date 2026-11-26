@@ -35,7 +35,7 @@ YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJa
   duration difference), with a free-text LRCLib search. Search results are saved too. A
   hand-picked result sticks.
 - **Errors:** if LRCLib is unreachable, a Retry button appears.
-- **⚙ menu:** romanization, big romanization, inexact matching, timing offset.
+- **⚙ menu:** romanization, big romanization, inexact matching, text size, timing offset, credits.
 
 ## Build
 
@@ -68,3 +68,12 @@ to fake a playing track.
 - Only new songs (or a manual search) need internet.
 - The media session doesn't expose YouTube's video ID or the original-language title, so
   matching uses only title + artist + duration.
+
+## Credits
+
+- [Pear Desktop](https://github.com/pear-devs/pear-desktop) (MIT, © th-ch and contributors):
+  the LRCLib provider, parsers, language detection and romanization are ported from its
+  synced-lyrics plugin.
+- [LRCGET](https://github.com/tranxuanthang/lrcget): the official LRCLIB client, and home of
+  the lyricsfile format.
+- [LRCLIB](https://lrclib.net): the lyrics database.

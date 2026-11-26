@@ -50,6 +50,7 @@ const settings = {
   bigRomanization: false,
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
+  fontScale: 1,
 };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
@@ -76,6 +77,8 @@ const optRomanize = $<HTMLInputElement>('opt-romanize');
 const optBigRoman = $<HTMLInputElement>('opt-big-roman');
 const optInexact = $<HTMLInputElement>('opt-inexact');
 const offsetValue = $('offset-value');
+const fontValue = $('font-value');
+const creditsEl = $('credits');
 const posEl = $('pos');
 const durEl = $('dur');
 const seekEl = $<HTMLInputElement>('seek');
@@ -202,11 +205,21 @@ const renderLyrics = (result: LyricResult, token: number) => {
   lyricsEl.scrollTop = 0;
 };
 
-const scrollToCurrent = (smooth: boolean) => {
+let scrollTarget = -1;
+
+/**
+ * Keeps the current line centered. Runs every frame: romanizations arrive
+ * after the lines render (and text size can change), which moves lines
+ * around, so the target is recomputed and followed whenever it drifts.
+ */
+const followCurrent = (jump: boolean) => {
   const el = lineEls[currentIndex];
   if (!el || performance.now() < userScrollUntil) return;
-  const target = el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2;
-  lyricsEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+  const target = Math.round(el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2);
+  if (Math.abs(target - scrollTarget) < 4 && !jump) return;
+  const far = Math.abs(target - lyricsEl.scrollTop) > lyricsEl.clientHeight;
+  scrollTarget = target;
+  lyricsEl.scrollTo({ top: target, behavior: jump || far ? 'auto' : 'smooth' });
 };
 
 const updateControls = () => {
@@ -229,15 +242,16 @@ const tick = () => {
       else break;
     }
 
+    let jumped = false;
     if (idx !== currentIndex) {
-      const jumped = Math.abs(idx - currentIndex) > 1;
+      jumped = Math.abs(idx - currentIndex) > 1;
       currentIndex = idx;
       lineEls.forEach((el, i) => {
         el.classList.toggle('previous', i < idx);
         el.classList.toggle('current', i === idx);
       });
-      scrollToCurrent(!jumped);
     }
+    followCurrent(jumped);
 
     const line = lines[idx];
     if (line?.words?.length) {
@@ -481,7 +495,10 @@ const applySettingsUi = () => {
   optBigRoman.checked = settings.bigRomanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
-  document.documentElement.style.setProperty('--roman-scale', settings.bigRomanization ? '1' : '0.7');
+  fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
+  const root = document.documentElement.style;
+  root.setProperty('--roman-scale', settings.bigRomanization ? '1' : '0.7');
+  root.setProperty('--font-scale', String(settings.fontScale));
 };
 
 $('settings-btn').addEventListener('click', () => {
@@ -508,11 +525,31 @@ settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>
     applySettingsUi();
   }),
 );
+settingsEl.querySelectorAll<HTMLButtonElement>('[data-font]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const next = Math.round((settings.fontScale + Number(b.dataset.font)) * 10) / 10;
+    settings.fontScale = Math.min(2, Math.max(0.6, next));
+    saveSettings();
+    applySettingsUi();
+  }),
+);
+$('credits-btn').addEventListener('click', () => (creditsEl.hidden = false));
+$('credits-close').addEventListener('click', () => (creditsEl.hidden = true));
+creditsEl.addEventListener('click', (e) => {
+  if (e.target === creditsEl) creditsEl.hidden = true;
+});
 $('grant').addEventListener('click', () => window.AndroidBridge?.openPermissionSettings());
 
 // Manual scrolling pauses auto-follow for a few seconds.
 for (const ev of ['touchstart', 'wheel'] as const) {
-  lyricsEl.addEventListener(ev, () => (userScrollUntil = performance.now() + 4000), { passive: true });
+  lyricsEl.addEventListener(
+    ev,
+    () => {
+      userScrollUntil = performance.now() + 4000;
+      scrollTarget = -1; // re-center once the grace period ends
+    },
+    { passive: true },
+  );
 }
 
 applySettingsUi();

@@ -26,11 +26,18 @@
       <label><input type="checkbox" id="opt-big-roman" /> Big romanization</label>
       <label><input type="checkbox" id="opt-inexact" /> Show lyrics even if inexact</label>
       <div class="offset">
+        Text size
+        <button data-font="-0.1" aria-label="Smaller text">A−</button>
+        <span id="font-value">100%</span>
+        <button data-font="0.1" aria-label="Larger text">A+</button>
+      </div>
+      <div class="offset">
         Offset
         <button data-offset="-250">−0.25s</button>
         <span id="offset-value">0.00s</span>
         <button data-offset="250">+0.25s</button>
       </div>
+      <button id="credits-btn" class="link">Credits</button>
     </div>
 
     <main id="lyrics"></main>
@@ -55,7 +62,7 @@
       </div>
     </footer>
 
-    <div id="picker" hidden>
+    <div id="picker" class="overlay" hidden>
       <div class="sheet">
         <div class="sheet-head">
           <b>Choose lyrics</b>
@@ -69,6 +76,38 @@
         </form>
         <div id="picker-status"></div>
         <div id="picker-list"></div>
+      </div>
+    </div>
+
+    <div id="credits" class="overlay" hidden>
+      <div class="sheet">
+        <div class="sheet-head">
+          <b>Credits</b>
+          <button id="credits-close" class="icon" aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="credits-body">
+          <p>Thank you to the projects that made this app possible:</p>
+          <div class="credit">
+            <a href="https://github.com/pear-devs/pear-desktop">Pear Desktop</a>
+            <span>The LRCLib provider, the LRC and lyricsfile parsers, language detection and every
+              romanization in this app come from its synced-lyrics plugin. MIT License,
+              © th-ch and contributors.</span>
+          </div>
+          <div class="credit">
+            <a href="https://github.com/tranxuanthang/lrcget">LRCGET</a>
+            <span>The official LRCLIB client, and home of the lyricsfile format with word-level
+              timing that this app reads.</span>
+          </div>
+          <div class="credit">
+            <a href="https://lrclib.net">LRCLIB</a>
+            <span>The free, open lyrics database every lyric here comes from. Thanks to everyone
+              who contributes lyrics to it.</span>
+          </div>
+          <p class="small">Also built with kuromoji, kuroshiro, es-hangul, hanja, pinyin-pro,
+            chinese-conv, Sanscript, romanize-thai and MediaPipe.</p>
+        </div>
       </div>
     </div>
 
