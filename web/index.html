@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Lyrics Viewer</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header id="header">
+      <div id="now">
+        <div id="title">Nothing playing</div>
+        <div id="artist"></div>
+      </div>
+      <button id="source-btn" class="icon" aria-label="Choose lyrics">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15v6m0 0-2.5-2.5M17 21l2.5-2.5" /></svg>
+      </button>
+      <button id="settings-btn" class="icon" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>
+      </button>
+    </header>
+
+    <div id="settings" hidden>
+      <label><input type="checkbox" id="opt-romanize" /> Romanization</label>
+      <label><input type="checkbox" id="opt-big-roman" /> Big romanization</label>
+      <label><input type="checkbox" id="opt-inexact" /> Show lyrics even if inexact</label>
+      <div class="offset">
+        Offset
+        <button data-offset="-250">−0.25s</button>
+        <span id="offset-value">0.00s</span>
+        <button data-offset="250">+0.25s</button>
+      </div>
+    </div>
+
+    <main id="lyrics"></main>
+
+    <footer id="controls">
+      <div class="seek">
+        <span id="pos">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" />
+        <span id="dur">0:00</span>
+      </div>
+      <div class="buttons">
+        <button id="prev" class="icon big" aria-label="Previous">
+          <svg viewBox="0 0 24 24"><path class="fill" d="M7 5h2v14H7zM20 5v14L10 12z" /></svg>
+        </button>
+        <button id="playpause" class="icon huge" aria-label="Play">
+          <svg viewBox="0 0 24 24" id="icon-play"><path class="fill" d="M8 5v14l11-7z" /></svg>
+          <svg viewBox="0 0 24 24" id="icon-pause" hidden><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+        </button>
+        <button id="next" class="icon big" aria-label="Next">
+          <svg viewBox="0 0 24 24"><path class="fill" d="M15 5h2v14h-2zM4 5v14l10-7z" /></svg>
+        </button>
+      </div>
+    </footer>
+
+    <div id="picker" hidden>
+      <div class="sheet">
+        <div class="sheet-head">
+          <b>Choose lyrics</b>
+          <button id="picker-close" class="icon" aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <form id="picker-search">
+          <input type="search" id="picker-query" placeholder="Search LRCLib" enterkeyhint="search" />
+          <button type="submit">Search</button>
+        </form>
+        <div id="picker-status"></div>
+        <div id="picker-list"></div>
+      </div>
+    </div>
+
+    <div id="permission" hidden>
+      <p>To follow what YouTube Music is playing, allow <b>notification access</b> for Lyrics Viewer.</p>
+      <p class="small">It is only used to read the media session (title, artist and position) and send play/pause/skip. No notifications are read or stored.</p>
+      <button id="grant">Open settings</button>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

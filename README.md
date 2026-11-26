@@ -1,0 +1,70 @@
+# Lyrics Viewer (Android)
+
+Synced lyrics for whatever YouTube Music is playing on your phone, using the
+LRCLib provider and the romanizations from the youtube-music desktop app's
+`synced-lyrics` plugin. YouTube Music itself is not modified.
+
+## How it works
+
+```
+YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJavascript──▶ WebView (TS)
+                                 title, artist, album,                         LRCLib search
+                                 duration, position/speed                      LRC / lyricsfile parse
+                                                    ◀── AndroidBridge.seekTo ── romanize (ja/ko/zh/th/hi/bn)
+```
+
+- **`LyricsNotificationListener`**: an empty `NotificationListenerService`. Enabling it
+  under *Notification access* is what lets the app call
+  `MediaSessionManager.getActiveSessions()`. No notifications are read.
+- **`MediaWatcher`**: picks the YouTube Music session (or whatever app is playing), listens
+  for metadata/playback changes, and sends JSON to the page. Position comes from
+  `PlaybackState` (position at `lastPositionUpdateTime` × speed). The page then
+  extrapolates it every frame, so nothing is polled.
+- **`web/`**: Vite + TypeScript, served from `https://appassets.androidplatform.net` through
+  `WebViewAssetLoader`.
+  - `src/lyrics/parsers/*` and `language-detector.ts`: copied unchanged from the desktop plugin.
+  - `lrclib.ts` and `romanize.ts`: ports of `providers/LRCLib.ts` and `renderer/utils.tsx`.
+
+### Using it
+
+- **Synced view:** tap a line to seek. Seek bar plus previous / play-pause / next at the bottom.
+- **Saved results (offline):** every LRCLib result for a song is stored in IndexedDB the first
+  time it plays. After that the song never hits the network, so downloaded songs played
+  offline still get lyrics.
+- **Choose lyrics (list icon):** shows all saved results (synced / word-synced / plain,
+  duration difference), with a free-text LRCLib search. Search results are saved too. A
+  hand-picked result sticks.
+- **Errors:** if LRCLib is unreachable, a Retry button appears.
+- **⚙ menu:** romanization, big romanization, inexact matching, timing offset.
+
+## Build
+
+Requirements: Node 20+, the Android SDK (platform 36), and JDK 17+. Android Studio's
+bundled JBR works.
+
+```sh
+cd web && npm install && npm run build   # outputs to app/src/main/assets/web
+cd .. && ./gradlew assembleDebug         # app/build/outputs/apk/debug/app-debug.apk
+```
+
+On Windows without `JAVA_HOME` set to JDK 17+:
+`$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"`.
+
+Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. On first launch,
+tap **Open settings** and enable notification access for Lyrics Viewer.
+
+### Browser preview
+
+`cd web && npm run dev`, then open
+`http://localhost:5173/?title=夜に駆ける&artist=YOASOBI&duration=261&t=30`
+to fake a playing track.
+
+## Notes
+
+- Romanization runs fully offline. The kuromoji dictionary and the MediaPipe WASM are
+  bundled by `web/scripts/copy-assets.mjs`; that's most of the ~26 MB APK. The dictionary
+  ships as `*.dat.gzip` because the Android build silently gunzips `*.gz` assets.
+  `MainActivity` and the Vite dev server map kuromoji's `*.dat.gz` requests to those files.
+- Only new songs (or a manual search) need internet.
+- The media session doesn't expose YouTube's video ID or the original-language title, so
+  matching uses only title + artist + duration.

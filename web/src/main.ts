@@ -1,0 +1,547 @@
+import {
+  LrclibError,
+  pickBest,
+  rankCandidates,
+  searchCandidates,
+  searchQuery,
+  toLyricResult,
+  type LrclibItem,
+} from './lyrics/lrclib';
+import { canonicalize, romanize, simplifyUnicode } from './lyrics/romanize';
+import { getTrack, putTrack, trackKey, type StoredTrack } from './store';
+
+import type { LineLyrics, LyricResult, SearchSongInfo } from './lyrics/types';
+
+// ---------- native bridge ----------
+
+type Track = {
+  title: string;
+  artist: string;
+  album: string | null;
+  durationMs: number;
+  packageName: string;
+};
+type Playback = { positionMs: number; speed: number; playing: boolean };
+
+declare global {
+  interface Window {
+    AndroidBridge?: {
+      ready(): void;
+      seekTo(ms: number): void;
+      play(): void;
+      pause(): void;
+      skipNext(): void;
+      skipPrevious(): void;
+      openPermissionSettings(): void;
+    };
+    __native: {
+      onTrack(t: Track | null): void;
+      onPlayback(p: Playback): void;
+      onPermission(p: { granted: boolean }): void;
+    };
+  }
+}
+
+// ---------- settings ----------
+
+const SETTINGS_KEY = 'lyrics-viewer-settings';
+const settings = {
+  romanization: true,
+  bigRomanization: false,
+  showLyricsEvenIfInexact: true,
+  offsetMs: 0,
+};
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
+} catch {
+  /* private storage unavailable: keep defaults */
+}
+const saveSettings = () => {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* ignore */
+  }
+};
+
+// ---------- DOM ----------
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const titleEl = $('title');
+const artistEl = $('artist');
+const lyricsEl = $('lyrics');
+const permissionEl = $('permission');
+const settingsEl = $('settings');
+const optRomanize = $<HTMLInputElement>('opt-romanize');
+const optBigRoman = $<HTMLInputElement>('opt-big-roman');
+const optInexact = $<HTMLInputElement>('opt-inexact');
+const offsetValue = $('offset-value');
+const posEl = $('pos');
+const durEl = $('dur');
+const seekEl = $<HTMLInputElement>('seek');
+const iconPlay = document.getElementById('icon-play')!;
+const iconPause = document.getElementById('icon-pause')!;
+const pickerEl = $('picker');
+const pickerList = $('picker-list');
+const pickerStatus = $('picker-status');
+const pickerQuery = $<HTMLInputElement>('picker-query');
+
+const RETRY_ICON =
+  '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>';
+
+// ---------- state ----------
+
+let track: Track | null = null;
+let stored: StoredTrack | undefined;
+let trackToken = 0;
+let lines: LineLyrics[] = [];
+let lineEls: HTMLElement[] = [];
+let currentIndex = -1;
+let userScrollUntil = 0;
+let seeking = false;
+
+// Last playback report, plus when (performance.now) we received it.
+let playback: Playback = { positionMs: 0, speed: 0, playing: false };
+let playbackAt = performance.now();
+
+const positionMs = () =>
+  playback.positionMs + (performance.now() - playbackAt) * playback.speed;
+const lyricTimeMs = () => positionMs() + settings.offsetMs;
+
+const songInfo = (t: Track): SearchSongInfo => ({
+  title: t.title,
+  artist: t.artist,
+  album: t.album,
+  songDuration: t.durationMs / 1000,
+});
+
+const fmt = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// ---------- rendering ----------
+
+const showMessage = (
+  text: string,
+  buttons: { label: string; icon?: string; onClick: () => void }[] = [],
+) => {
+  lines = [];
+  lineEls = [];
+  currentIndex = -1;
+  lyricsEl.className = '';
+  const box = Object.assign(document.createElement('div'), { className: 'message', textContent: text });
+  for (const b of buttons) {
+    const btn = document.createElement('button');
+    btn.innerHTML = b.icon ?? '';
+    btn.append(b.label);
+    btn.addEventListener('click', b.onClick);
+    box.append(btn);
+  }
+  lyricsEl.replaceChildren(box);
+  lyricsEl.scrollTop = 0;
+};
+
+const addRomanization = async (el: HTMLElement, text: string, token: number) => {
+  if (!settings.romanization || !text.trim()) return;
+  try {
+    const roman = canonicalize(await romanize(text));
+    if (token !== trackToken) return;
+    if (simplifyUnicode(roman) === simplifyUnicode(text)) return;
+    el.querySelector('.roman')!.textContent = roman;
+  } catch (e) {
+    console.warn('romanization failed', e);
+  }
+};
+
+const lineElement = () => {
+  const el = document.createElement('div');
+  el.className = 'line';
+  const textEl = Object.assign(document.createElement('div'), { className: 'text' });
+  const romanEl = Object.assign(document.createElement('div'), { className: 'roman' });
+  el.append(textEl, romanEl);
+  return { el, textEl };
+};
+
+const renderLyrics = (result: LyricResult, token: number) => {
+  lyricsEl.replaceChildren();
+  currentIndex = -1;
+
+  if (result.lines?.length) {
+    lyricsEl.className = 'synced';
+    lines = result.lines;
+    lineEls = lines.map((line) => {
+      const { el, textEl } = lineElement();
+      if (!line.text.trim()) el.classList.add('empty');
+      if (line.words?.length) {
+        line.words.forEach((w, i) => {
+          if (i) textEl.append(' ');
+          textEl.append(Object.assign(document.createElement('span'), { className: 'word', textContent: w.word }));
+        });
+      } else {
+        textEl.textContent = line.text;
+      }
+      el.addEventListener('click', () => seekTo(line.timeInMs - settings.offsetMs));
+      lyricsEl.append(el);
+      void addRomanization(el, line.text, token);
+      return el;
+    });
+    return;
+  }
+
+  // Unsynced: show plain lyrics, no highlighting.
+  lyricsEl.className = 'plain';
+  lines = [];
+  lineEls = [];
+  for (const text of (result.lyrics ?? '').split('\n')) {
+    const { el, textEl } = lineElement();
+    textEl.textContent = text || ' ';
+    lyricsEl.append(el);
+    void addRomanization(el, text, token);
+  }
+  lyricsEl.scrollTop = 0;
+};
+
+const scrollToCurrent = (smooth: boolean) => {
+  const el = lineEls[currentIndex];
+  if (!el || performance.now() < userScrollUntil) return;
+  const target = el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2;
+  lyricsEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+};
+
+const updateControls = () => {
+  const dur = track?.durationMs ?? 0;
+  durEl.textContent = fmt(dur);
+  if (!seeking) {
+    const pos = Math.min(positionMs(), dur || Infinity);
+    posEl.textContent = fmt(pos);
+    seekEl.value = String(dur ? Math.round((pos / dur) * 1000) : 0);
+  }
+};
+
+const tick = () => {
+  if (lines.length) {
+    const t = lyricTimeMs();
+    let idx = -1;
+    // Lines are sorted by time.
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].timeInMs <= t) idx = i;
+      else break;
+    }
+
+    if (idx !== currentIndex) {
+      const jumped = Math.abs(idx - currentIndex) > 1;
+      currentIndex = idx;
+      lineEls.forEach((el, i) => {
+        el.classList.toggle('previous', i < idx);
+        el.classList.toggle('current', i === idx);
+      });
+      scrollToCurrent(!jumped);
+    }
+
+    const line = lines[idx];
+    if (line?.words?.length) {
+      const spans = lineEls[idx].querySelectorAll('.word');
+      line.words.forEach((w, i) => spans[i]?.classList.toggle('sung', w.timeInMs <= t));
+    }
+  }
+  updateControls();
+  requestAnimationFrame(tick);
+};
+
+// ---------- lyrics loading + offline store ----------
+
+const mergeCandidates = (old: LrclibItem[], fresh: LrclibItem[]) => {
+  const byId = new Map(old.map((i) => [i.id, i]));
+  for (const i of fresh) byId.set(i.id, i);
+  return [...byId.values()];
+};
+
+const showStored = (s: StoredTrack, token: number) => {
+  const item = s.candidates.find((c) => c.id === s.selectedId);
+  if (item) {
+    renderLyrics(toLyricResult(item), token);
+    return;
+  }
+  if (s.candidates.length) {
+    showMessage(`No exact match\n${s.candidates.length} result(s) saved`, [
+      { label: 'Choose lyrics', onClick: openPicker },
+    ]);
+  } else {
+    showMessage('No lyrics found on LRCLib', [
+      { label: 'Search again', icon: RETRY_ICON, onClick: () => track && loadLyrics(track, true) },
+      { label: 'Search manually', onClick: openPicker },
+    ]);
+  }
+};
+
+/**
+ * Saved results are shown straight away (and work offline). LRCLib is only
+ * queried for songs never seen before, or when `refresh` is requested.
+ */
+const loadLyrics = async (t: Track, refresh = false) => {
+  const token = ++trackToken;
+  const key = trackKey(t.title, t.artist);
+
+  stored = await getTrack(key);
+  if (token !== trackToken) return;
+
+  if (stored && !refresh) {
+    showStored(stored, token);
+    return;
+  }
+  if (!stored) showMessage('Searching LRCLib…');
+
+  try {
+    const info = songInfo(t);
+    const fresh = await searchCandidates(info, settings.showLyricsEvenIfInexact);
+    if (token !== trackToken) return;
+
+    const candidates = mergeCandidates(stored?.candidates ?? [], fresh);
+    const best = pickBest(fresh, info);
+    stored = {
+      key,
+      title: t.title,
+      artist: t.artist,
+      durationMs: t.durationMs,
+      candidates,
+      selectedId: stored?.manual ? stored.selectedId : (best?.id ?? null),
+      manual: stored?.manual ?? false,
+      fetchedAt: Date.now(),
+    };
+    await putTrack(stored);
+    if (token !== trackToken) return;
+    showStored(stored, token);
+  } catch (e) {
+    if (token !== trackToken) return;
+    const msg = e instanceof LrclibError ? e.message : `Error: ${(e as Error).message}`;
+    if (stored) {
+      // Keep showing what we have; just report the failed refresh.
+      showStored(stored, token);
+      pickerStatus.textContent = msg;
+      return;
+    }
+    showMessage(`Could not load lyrics\n${msg}`, [
+      { label: 'Retry', icon: RETRY_ICON, onClick: () => track && loadLyrics(track) },
+    ]);
+  }
+};
+
+// ---------- picker ----------
+
+const badges = (i: LrclibItem) => {
+  const out: [string, string][] = [];
+  if (i.instrumental) out.push(['off', 'instrumental']);
+  else if (i.lyricsfile || /<\d+:\d+\.\d+>/.test(i.syncedLyrics ?? '')) out.push(['word', 'word-synced']);
+  else if (i.syncedLyrics) out.push(['synced', 'synced']);
+  else if (i.plainLyrics) out.push(['', 'plain']);
+  else out.push(['off', 'no lyrics']);
+  return out;
+};
+
+const renderPicker = () => {
+  pickerList.replaceChildren();
+  if (!track || !stored) {
+    pickerStatus.textContent = track ? 'Loading…' : 'Nothing playing';
+    return;
+  }
+  const info = songInfo(track);
+  const ranked = rankCandidates(stored.candidates, info);
+  if (!ranked.length) pickerStatus.textContent ||= 'No saved results. Try a search.';
+
+  for (const item of ranked) {
+    const btn = document.createElement('button');
+    btn.className = 'cand' + (item.id === stored.selectedId ? ' selected' : '');
+    const delta = Math.round(item.duration - info.songDuration);
+    const t = Object.assign(document.createElement('div'), { className: 't', textContent: item.trackName });
+    const m = Object.assign(document.createElement('div'), {
+      className: 'm',
+      textContent: `${item.artistName}${item.albumName ? ` · ${item.albumName}` : ''} · ${fmt(item.duration * 1000)}${
+        info.songDuration ? ` (${delta >= 0 ? '+' : ''}${delta}s)` : ''
+      }`,
+    });
+    const b = document.createElement('div');
+    for (const [cls, label] of badges(item)) {
+      b.append(Object.assign(document.createElement('span'), { className: `badge ${cls}`, textContent: label }));
+    }
+    const firstLine = (item.plainLyrics ?? '').split('\n').find((l) => l.trim()) ?? '';
+    const p = Object.assign(document.createElement('div'), { className: 'preview', textContent: firstLine });
+    btn.append(t, m, b, p);
+    btn.addEventListener('click', () => void choose(item));
+    pickerList.append(btn);
+  }
+};
+
+const choose = async (item: LrclibItem) => {
+  if (!stored) return;
+  stored.selectedId = item.id;
+  stored.manual = true;
+  await putTrack(stored);
+  pickerEl.hidden = true;
+  showStored(stored, ++trackToken);
+};
+
+function openPicker() {
+  pickerStatus.textContent = '';
+  pickerQuery.value = track ? `${track.title} ${track.artist}`.trim() : '';
+  renderPicker();
+  pickerEl.hidden = false;
+}
+
+$('picker-search').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = pickerQuery.value.trim();
+  if (!q || !track) return;
+  pickerQuery.blur();
+  pickerStatus.textContent = 'Searching…';
+  const key = trackKey(track.title, track.artist);
+  try {
+    const results = await searchQuery(q);
+    if (!track || trackKey(track.title, track.artist) !== key) return;
+    stored ??= {
+      key,
+      title: track.title,
+      artist: track.artist,
+      durationMs: track.durationMs,
+      candidates: [],
+      selectedId: null,
+      manual: false,
+      fetchedAt: Date.now(),
+    };
+    stored.candidates = mergeCandidates(stored.candidates, results);
+    await putTrack(stored);
+    pickerStatus.textContent = `${results.length} result(s) for “${q}”, all saved`;
+  } catch (err) {
+    pickerStatus.textContent = (err as Error).message;
+  }
+  renderPicker();
+});
+
+$('picker-close').addEventListener('click', () => (pickerEl.hidden = true));
+pickerEl.addEventListener('click', (e) => {
+  if (e.target === pickerEl) pickerEl.hidden = true;
+});
+$('source-btn').addEventListener('click', openPicker);
+
+// ---------- media controls ----------
+
+function seekTo(ms: number) {
+  const target = Math.max(0, ms);
+  window.AndroidBridge?.seekTo(target);
+  // Optimistic: the real state follows via onPlayback.
+  playback = { ...playback, positionMs: target };
+  playbackAt = performance.now();
+}
+
+$('playpause').addEventListener('click', () =>
+  playback.playing ? window.AndroidBridge?.pause() : window.AndroidBridge?.play(),
+);
+$('prev').addEventListener('click', () => window.AndroidBridge?.skipPrevious());
+$('next').addEventListener('click', () => window.AndroidBridge?.skipNext());
+seekEl.addEventListener('input', () => {
+  seeking = true;
+  posEl.textContent = fmt((Number(seekEl.value) / 1000) * (track?.durationMs ?? 0));
+});
+seekEl.addEventListener('change', () => {
+  seeking = false;
+  seekTo((Number(seekEl.value) / 1000) * (track?.durationMs ?? 0));
+});
+
+// ---------- native callbacks ----------
+
+window.__native = {
+  onTrack(t) {
+    track = t;
+    stored = undefined;
+    titleEl.textContent = t?.title || 'Nothing playing';
+    artistEl.textContent = t?.artist ?? '';
+    if (!pickerEl.hidden) pickerEl.hidden = true;
+    if (!t || !t.title) {
+      trackToken++;
+      showMessage('Play something in YouTube Music');
+      return;
+    }
+    void loadLyrics(t);
+  },
+  onPlayback(p) {
+    playback = p;
+    playbackAt = performance.now();
+    iconPlay.toggleAttribute('hidden', p.playing);
+    iconPause.toggleAttribute('hidden', !p.playing);
+  },
+  onPermission({ granted }) {
+    permissionEl.hidden = granted;
+  },
+};
+
+// ---------- settings UI ----------
+
+const applySettingsUi = () => {
+  optRomanize.checked = settings.romanization;
+  optBigRoman.checked = settings.bigRomanization;
+  optInexact.checked = settings.showLyricsEvenIfInexact;
+  offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
+  document.documentElement.style.setProperty('--roman-scale', settings.bigRomanization ? '1' : '0.7');
+};
+
+$('settings-btn').addEventListener('click', () => {
+  settingsEl.hidden = !settingsEl.hidden;
+});
+optRomanize.addEventListener('change', () => {
+  settings.romanization = optRomanize.checked;
+  saveSettings();
+  if (track) void loadLyrics(track);
+});
+optBigRoman.addEventListener('change', () => {
+  settings.bigRomanization = optBigRoman.checked;
+  saveSettings();
+  applySettingsUi();
+});
+optInexact.addEventListener('change', () => {
+  settings.showLyricsEvenIfInexact = optInexact.checked;
+  saveSettings();
+});
+settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>
+  b.addEventListener('click', () => {
+    settings.offsetMs += Number(b.dataset.offset);
+    saveSettings();
+    applySettingsUi();
+  }),
+);
+$('grant').addEventListener('click', () => window.AndroidBridge?.openPermissionSettings());
+
+// Manual scrolling pauses auto-follow for a few seconds.
+for (const ev of ['touchstart', 'wheel'] as const) {
+  lyricsEl.addEventListener(ev, () => (userScrollUntil = performance.now() + 4000), { passive: true });
+}
+
+applySettingsUi();
+showMessage('Play something in YouTube Music');
+requestAnimationFrame(tick);
+
+if (window.AndroidBridge) {
+  window.AndroidBridge.ready();
+} else {
+  // Browser preview: index.html?title=…&artist=…&duration=<seconds>&t=<seconds>
+  const q = new URLSearchParams(location.search);
+  if (q.get('title')) {
+    const set = (p: Partial<Playback>) => window.__native.onPlayback({ ...playback, ...p, positionMs: p.positionMs ?? positionMs() });
+    window.AndroidBridge = {
+      ready() {},
+      openPermissionSettings() {},
+      seekTo: (ms) => set({ positionMs: ms }),
+      play: () => set({ playing: true, speed: 1 }),
+      pause: () => set({ playing: false, speed: 0 }),
+      skipNext() {},
+      skipPrevious() {},
+    };
+    window.__native.onTrack({
+      title: q.get('title')!,
+      artist: q.get('artist') ?? '',
+      album: q.get('album'),
+      durationMs: Number(q.get('duration') ?? 0) * 1000,
+      packageName: 'browser',
+    });
+    set({ positionMs: Number(q.get('t') ?? 0) * 1000, speed: 1, playing: true });
+  }
+}
