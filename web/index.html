@@ -17,7 +17,8 @@
         <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
       </button>
       <button id="source-btn" class="icon" data-i18n-aria="chooseLyrics">
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15v6m0 0-2.5-2.5M17 21l2.5-2.5" /></svg>
+        <!-- "A" between a left and a right arrow -->
+        <svg viewBox="0 0 24 24"><path d="M8.5 18 12 6l3.5 12M9.6 14.2h4.8M7 12H1.2m0 0 3-3M1.2 12l3 3M17 12h5.8m0 0-3-3m3 3-3 3" /></svg>
       </button>
       <button id="settings-btn" class="icon" data-i18n-aria="settings">
         <!-- gear (Feather "settings", MIT) -->
@@ -99,6 +100,15 @@
           <input type="search" id="picker-query" data-i18n-placeholder="searchPlaceholder" enterkeyhint="search" />
           <button type="submit" data-i18n="search"></button>
         </form>
+        <div id="picker-tools">
+          <select id="picker-sort" data-i18n-aria="sortBy">
+            <option value="best" data-i18n="sortBest"></option>
+            <option value="duration" data-i18n="sortDuration"></option>
+            <option value="name" data-i18n="sortName"></option>
+            <option value="artist" data-i18n="sortArtist"></option>
+          </select>
+          <label><input type="checkbox" id="picker-word-first" /> <span data-i18n="wordFirst"></span></label>
+        </div>
         <div id="picker-status"></div>
         <div id="picker-list"></div>
       </div>

@@ -1,11 +1,13 @@
 import {
+  hasWordTiming,
   LrclibError,
   pickBest,
-  rankCandidates,
+  sortCandidates,
   searchCandidates,
   searchQuery,
   toLyricResult,
   type LrclibItem,
+  type SortMode,
 } from './lyrics/lrclib';
 import {
   canonicalize,
@@ -64,6 +66,10 @@ const settings = {
   originalScale: 0.7,
   koreanRomanizer: 'laotouzi' as KoreanRomanizer,
   showLyricsEvenIfInexact: true,
+  /** picker order */
+  pickerSort: 'best' as SortMode,
+  /** picker: word-synced results first */
+  pickerWordFirst: false,
   offsetMs: 0,
   /** bumped when a default changes in a way saved settings should pick up */
   version: 2,
@@ -131,6 +137,8 @@ const pickerEl = $('picker');
 const pickerList = $('picker-list');
 const pickerStatus = $('picker-status');
 const pickerQuery = $<HTMLInputElement>('picker-query');
+const pickerSort = $<HTMLSelectElement>('picker-sort');
+const pickerWordFirst = $<HTMLInputElement>('picker-word-first');
 
 const RETRY_ICON =
   '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>';
@@ -413,11 +421,11 @@ const loadLyrics = async (song: Track, refresh = false) => {
 
 const badges = (i: LrclibItem) => {
   const out: [string, string][] = [];
-  if (i.instrumental) out.push(['off', t('badgeInstrumental')]);
-  else if (i.lyricsfile || /<\d+:\d+\.\d+>/.test(i.syncedLyrics ?? '')) out.push(['word', t('badgeWord')]);
-  else if (i.syncedLyrics) out.push(['synced', t('badgeSynced')]);
-  else if (i.plainLyrics) out.push(['', t('badgePlain')]);
-  else out.push(['off', t('badgeNone')]);
+  if (i.instrumental) out.push(['', t('badgeInstrumental')]);
+  else if (hasWordTiming(i)) out.push(['word', t('badgeWord')]);
+  else if (i.syncedLyrics || i.lyricsfile) out.push(['synced', t('badgeSynced')]);
+  else if (i.plainLyrics) out.push(['plain', t('badgePlain')]);
+  else out.push(['', t('badgeNone')]);
   return out;
 };
 
@@ -428,7 +436,7 @@ const renderPicker = () => {
     return;
   }
   const info = songInfo(track);
-  const ranked = rankCandidates(stored.candidates, info);
+  const ranked = sortCandidates(stored.candidates, info, settings.pickerSort, settings.pickerWordFirst);
   if (!ranked.length) pickerStatus.textContent ||= t('noSaved');
 
   for (const item of ranked) {
@@ -500,8 +508,37 @@ $('picker-search').addEventListener('submit', async (e) => {
 });
 
 $('picker-close').addEventListener('click', () => (pickerEl.hidden = true));
-pickerQuery.addEventListener('focus', () => pickerEl.classList.add('typing'));
+pickerSort.value = settings.pickerSort;
+pickerWordFirst.checked = settings.pickerWordFirst;
+pickerSort.addEventListener('change', () => {
+  settings.pickerSort = pickerSort.value as SortMode;
+  saveSettings();
+  renderPicker();
+  pickerList.scrollTop = 0;
+});
+pickerWordFirst.addEventListener('change', () => {
+  settings.pickerWordFirst = pickerWordFirst.checked;
+  saveSettings();
+  renderPicker();
+  pickerList.scrollTop = 0;
+});
+// The compact "typing" layout only fits while the keyboard is up. Closing the
+// keyboard with Back leaves the box focused, so drop focus (and the layout)
+// once the window grows back, or as soon as the results are touched.
+let heightBeforeKeyboard = 0;
+let keyboardShown = false;
+pickerQuery.addEventListener('focus', () => {
+  heightBeforeKeyboard = innerHeight;
+  keyboardShown = false;
+  pickerEl.classList.add('typing');
+});
 pickerQuery.addEventListener('blur', () => pickerEl.classList.remove('typing'));
+addEventListener('resize', () => {
+  if (document.activeElement !== pickerQuery) return;
+  if (innerHeight < heightBeforeKeyboard - 80) keyboardShown = true;
+  else if (keyboardShown) pickerQuery.blur();
+});
+pickerList.addEventListener('touchstart', () => pickerQuery.blur(), { passive: true });
 // Close on a backdrop tap only if the press also started on the backdrop:
 // focusing the search box moves the sheet mid-tap, and that tap must not
 // count as "outside".

@@ -23,7 +23,24 @@ export type LrclibItem = {
   plainLyrics: string | null;
   syncedLyrics: string | null;
   lyricsfile?: string | null;
+  /** Set by LRCLIB; older stored results may not have it. */
+  hasWordSync?: boolean;
 };
+
+/**
+ * LRCLIB now returns a lyricsfile for every synced track, even when it only
+ * carries line timings, so its presence alone does not mean word sync.
+ */
+export function hasWordTiming(i: LrclibItem): boolean {
+  if (typeof i.hasWordSync === 'boolean') return i.hasWordSync;
+  if (/<\d+:\d+\.\d+>/.test(i.syncedLyrics ?? '')) return true;
+  if (!i.lyricsfile) return false;
+  try {
+    return LyricsFile.parse(i.lyricsfile).lines.some((l) => l.words.length > 0);
+  } catch {
+    return false;
+  }
+}
 
 /** Carries a machine-readable kind so the UI can translate it. */
 export class LrclibError extends Error {
@@ -125,6 +142,39 @@ export function rankCandidates(items: LrclibItem[], info: SearchSongInfo) {
     (i.syncedLyrics || i.lyricsfile ? 0 : 100) +
     Math.min(Math.abs(i.duration - info.songDuration), 99);
   return [...items].sort((a, b) => score(a) - score(b));
+}
+
+export type SortMode = 'best' | 'duration' | 'name' | 'artist';
+
+const titleRatio = (title: string, item: LrclibItem) => {
+  const x = title.toLowerCase().trim();
+  const y = item.trackName.toLowerCase().trim();
+  return Math.max(jaroWinkler(x, y), jaroWinkler(y, x));
+};
+
+/**
+ * Picker order. Every mode starts from the best-match ranking, so ties keep
+ * that order; wordFirst then moves word-synced results to the top.
+ */
+export function sortCandidates(
+  items: LrclibItem[],
+  info: SearchSongInfo,
+  mode: SortMode,
+  wordFirst: boolean,
+) {
+  const out = rankCandidates(items, info);
+  const by = (key: (i: LrclibItem) => number) => {
+    const keys = new Map(out.map((i) => [i.id, key(i)]));
+    out.sort((a, b) => keys.get(a.id)! - keys.get(b.id)!);
+  };
+  if (mode === 'duration') by((i) => Math.abs(i.duration - info.songDuration));
+  else if (mode === 'name') by((i) => -titleRatio(info.title, i));
+  else if (mode === 'artist') by((i) => -artistRatio(info.artist, i));
+  if (wordFirst) {
+    const word = new Map(out.map((i) => [i.id, hasWordTiming(i) ? 0 : 1]));
+    out.sort((a, b) => word.get(a.id)! - word.get(b.id)!);
+  }
+  return out;
 }
 
 export function toLyricResult(item: LrclibItem): LyricResult {
