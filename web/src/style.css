@@ -7,6 +7,7 @@
   --roman-scale: 0.7;
   --original-scale: 0.7;
   --font-scale: 1;
+  --lyrics-font: system-ui, -apple-system, 'Roboto', sans-serif;
   font-family: system-ui, -apple-system, 'Roboto', sans-serif;
   color-scheme: dark;
 }
@@ -61,21 +62,100 @@ button.icon.huge svg { width: 32px; height: 32px; }
 button:active { opacity: 0.6; }
 svg[hidden] { display: none; }
 
-#settings {
+/* Settings: a bottom sheet with grouped, rounded cards (like Share / Choose lyrics). */
+.settings-body { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 0 -4px; padding: 0 4px 4px; }
+.group-title {
+  color: var(--mid);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin: 10px 4px 2px;
+}
+.group-title:first-child { margin-top: 0; }
+.card {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
-  background: #111;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
-#settings[hidden] { display: none; }
-#settings label { display: flex; align-items: center; gap: 8px; }
-#settings input { width: 18px; height: 18px; accent-color: var(--accent); }
-.offset { display: flex; align-items: center; gap: 8px; }
-#offset-value { min-width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+}
+.card > .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.row > span:first-child { flex: 1; min-width: 0; }
+.stepper { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.stepper button { min-width: 44px; padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.stepper span { min-width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
+#settings .row select {
+  max-width: 55%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--fg);
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: inherit;
+}
+/* Toggle switch */
+input.switch {
+  appearance: none;
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  position: relative;
+  transition: background 0.2s;
+}
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform 0.2s;
+}
+input.switch:checked { background: var(--accent); }
+input.switch:checked::after { transform: translateX(18px); }
+button.nav { flex-direction: row; width: 100%; text-align: left; font: inherit; color: var(--fg); }
+button.nav.standalone { margin-top: 10px; }
+.card > button.nav { background: none; border-radius: 0; }
+.card { overflow: hidden; flex-shrink: 0; }
+.font-current { color: var(--mid); font-weight: 600; flex-shrink: 0; }
+.font-sample {
+  padding: 4px 14px 14px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--fg);
+}
+.font-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.font-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.font-option.selected { box-shadow: inset 0 0 0 2px #fff; }
+.font-option .name { font-weight: 600; font-size: 1.05rem; }
+.font-option .sample { font-weight: 700; font-size: 1.6rem; letter-spacing: 0.04em; }
+button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 #lyrics {
+  font-family: var(--lyrics-font);
   flex: 1;
   /* Let the pane shrink (settings open) instead of pushing the controls off-screen. */
   min-height: 0;
@@ -133,7 +213,25 @@ svg[hidden] { display: none; }
 .line.current .word { color: var(--dim); }
 .line.current .word.sung { color: var(--fg); }
 
-.plain .line { font-size: calc(1.2rem * var(--font-scale)); font-weight: 500; color: var(--mid); }
+.plain .line { color: var(--fg); }
+/* Plain lyrics start at the top (no centering spacer above), under the warning. */
+#lyrics.plain::before { display: none; }
+.unsynced-warning {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -20px 16px;
+  padding: 12px 20px;
+  background: #2a1010;
+  color: #ff8a80;
+  font-family: system-ui, -apple-system, 'Roboto', sans-serif;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.unsynced-warning svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: #ff5a4f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .message {
   color: var(--mid);
@@ -186,9 +284,11 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
   gap: 10px;
 }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; }
-#picker-search { display: flex; gap: 8px; }
-#picker-query {
-  flex: 1;
+/* Title and artist stacked, Search beside them. */
+#picker-search { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; }
+#picker-search button { grid-column: 2; grid-row: 1 / span 2; }
+#picker-title,
+#picker-artist {
   min-width: 0;
   background: rgba(255, 255, 255, 0.08);
   border: 0;
@@ -246,17 +346,6 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
 
 #share-options { display: flex; flex-direction: column; gap: 6px; }
 .sheet > .small { color: var(--mid); font-size: 0.9rem; }
-#settings select {
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--fg);
-  border: 0;
-  border-radius: 999px;
-  padding: 8px 12px;
-  font: inherit;
-}
 #header { gap: 8px; }
 #toast {
   position: fixed;
@@ -278,3 +367,55 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
    floating, or one that doesn't report its height) can cover the input. */
 #picker.typing { align-items: flex-start; }
 #picker.typing .sheet { border-radius: 0 0 16px 16px; max-height: 55%; }
+
+/* Header menu (three dots) */
+#header { position: relative; }
+#menu {
+  position: absolute;
+  top: calc(100% - 6px);
+  right: 12px;
+  z-index: 15;
+  min-width: 220px;
+  background: #1f1f1f;
+  border-radius: 14px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+#menu[hidden] { display: none; }
+#menu button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: none;
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: left;
+}
+#menu svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Saved lyrics library */
+.sheet-head { gap: 8px; }
+.sheet-title { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#library-query {
+  background: rgba(255, 255, 255, 0.08);
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  color: var(--fg);
+  font: inherit;
+}
+#library-query[hidden], #library-list[hidden], #library-view[hidden] { display: none; }
+#library-status { color: var(--mid); font-size: 0.9rem; }
+#library-status:empty { display: none; }
+#library-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+#library-view { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; font-family: var(--lyrics-font); padding-bottom: 8px; }
+.lib-line .text { font-weight: 700; font-size: 1.15rem; line-height: 1.3; }
+.lib-line .roman { color: var(--mid); font-weight: 500; line-height: 1.3; }
+.lib-line .roman:empty { display: none; }
+#library-back[hidden] { display: none; }
+/* "Romanized lyrics as main": romanization big on top, original below. */
+.roman-main .lib-line { display: flex; flex-direction: column-reverse; }
+.roman-main .lib-line:has(.roman:not(:empty)) .roman { color: var(--fg); font-weight: 700; font-size: 1.15rem; }
+.roman-main .lib-line:has(.roman:not(:empty)) .text { color: var(--mid); font-weight: 500; font-size: 1rem; }

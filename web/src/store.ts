@@ -48,6 +48,14 @@ export const getTrack = async (key: string): Promise<StoredTrack | undefined> =>
   }
 };
 
+export const listTracks = async (): Promise<StoredTrack[]> => {
+  try {
+    return await run<StoredTrack[]>('readonly', (s) => s.getAll());
+  } catch {
+    return [];
+  }
+};
+
 export const putTrack = async (t: StoredTrack) => {
   try {
     await run('readwrite', (s) => s.put(t));

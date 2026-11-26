@@ -42,6 +42,15 @@ export function hasWordTiming(i: LrclibItem): boolean {
   }
 }
 
+/**
+ * True when the item has line timings. A lyricsfile alone doesn't count: LRCLIB
+ * also sends one for plain lyrics, with `lines: []` and the text under `plain:`.
+ */
+export function hasLineTiming(i: LrclibItem): boolean {
+  if (i.syncedLyrics?.trim()) return true;
+  return !!i.lyricsfile && /^[\s-]*start_ms:\s*\d/m.test(i.lyricsfile);
+}
+
 /** Carries a machine-readable kind so the UI can translate it. */
 export class LrclibError extends Error {
   constructor(
@@ -97,8 +106,18 @@ export async function searchCandidates(
   return data.filter((i) => !seen.has(i.id) && seen.add(i.id));
 }
 
-/** Free-text search, for the manual picker. */
-export const searchQuery = (q: string) => searchApi(new URLSearchParams({ q }));
+/**
+ * Manual picker search. With both fields, LRCLib matches title and artist
+ * separately; if that finds nothing (or only one field is filled), it falls
+ * back to a free-text search of everything typed.
+ */
+export async function searchFields(title: string, artist: string): Promise<LrclibItem[]> {
+  if (title && artist) {
+    const data = await searchApi(new URLSearchParams({ track_name: title, artist_name: artist }));
+    if (data.length) return data;
+  }
+  return searchApi(new URLSearchParams({ q: `${title} ${artist}`.trim() }));
+}
 
 const splitArtists = (s: string) => s.split(/[&,]/g).map((i) => i.trim());
 
@@ -139,7 +158,7 @@ export function rankCandidates(items: LrclibItem[], info: SearchSongInfo) {
   const score = (i: LrclibItem) =>
     (artistRatio(info.artist, i) > 0.9 ? 0 : 1000) +
     (i.instrumental || !hasLyrics(i) ? 500 : 0) +
-    (i.syncedLyrics || i.lyricsfile ? 0 : 100) +
+    (hasLineTiming(i) ? 0 : 100) +
     Math.min(Math.abs(i.duration - info.songDuration), 99);
   return [...items].sort((a, b) => score(a) - score(b));
 }

@@ -1,10 +1,11 @@
 import {
+  hasLineTiming,
   hasWordTiming,
   LrclibError,
   pickBest,
   sortCandidates,
   searchCandidates,
-  searchQuery,
+  searchFields,
   toLyricResult,
   type LrclibItem,
   type SortMode,
@@ -16,9 +17,10 @@ import {
   simplifyUnicode,
   type KoreanRomanizer,
 } from './lyrics/romanize';
+import { FONT_SAMPLE, LYRICS_FONTS, type LyricsFont } from './fonts';
 import { resolveLang, setLang, t, type LangSetting } from './i18n';
 import { buildShareText, type ShareFormat, type ShareLine } from './share';
-import { getTrack, putTrack, trackKey, type StoredTrack } from './store';
+import { getTrack, listTracks, putTrack, trackKey, type StoredTrack } from './store';
 
 import type { LineLyrics, LineLyricsWord, LyricResult, SearchSongInfo } from './lyrics/types';
 
@@ -65,6 +67,7 @@ const settings = {
   /** original line size relative to the main line, used when romanAsMain */
   originalScale: 0.7,
   koreanRomanizer: 'laotouzi' as KoreanRomanizer,
+  lyricsFont: 'system' as LyricsFont,
   showLyricsEvenIfInexact: true,
   /** picker order */
   pickerSort: 'best' as SortMode,
@@ -128,6 +131,10 @@ const shareEl = $('share');
 const toastEl = $('toast');
 const optLang = $<HTMLSelectElement>('opt-lang');
 const optKoRoman = $<HTMLSelectElement>('opt-ko-roman');
+const fontPickerEl = $('font-picker');
+const fontList = $('font-list');
+const fontCurrent = $('font-current');
+const fontSample = $('font-sample');
 const posEl = $('pos');
 const durEl = $('dur');
 const seekEl = $<HTMLInputElement>('seek');
@@ -136,7 +143,13 @@ const iconPause = document.getElementById('icon-pause')!;
 const pickerEl = $('picker');
 const pickerList = $('picker-list');
 const pickerStatus = $('picker-status');
-const pickerQuery = $<HTMLInputElement>('picker-query');
+const pickerForm = $<HTMLFormElement>('picker-search');
+const pickerTitle = $<HTMLInputElement>('picker-title');
+const pickerArtist = $<HTMLInputElement>('picker-artist');
+/** Drops focus from the search fields (closing the keyboard). */
+const blurSearch = () => {
+  if (pickerForm.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+};
 const pickerSort = $<HTMLSelectElement>('picker-sort');
 const pickerWordFirst = $<HTMLInputElement>('picker-word-first');
 
@@ -327,6 +340,11 @@ const renderLyrics = (result: LyricResult, token: number) => {
   lines = [];
   lineEls = [];
   lineWords = [];
+  const warn = Object.assign(document.createElement('div'), { className: 'unsynced-warning', role: 'status' });
+  warn.innerHTML =
+    '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" /></svg>';
+  warn.append(t('unsyncedLyrics'));
+  lyricsEl.append(warn);
   for (const text of (result.lyrics ?? '').split('\n')) {
     const { el, textEl } = lineElement();
     textEl.textContent = text || ' ';
@@ -483,7 +501,7 @@ const badges = (i: LrclibItem) => {
   const out: [string, string][] = [];
   if (i.instrumental) out.push(['', t('badgeInstrumental')]);
   else if (hasWordTiming(i)) out.push(['word', t('badgeWord')]);
-  else if (i.syncedLyrics || i.lyricsfile) out.push(['synced', t('badgeSynced')]);
+  else if (hasLineTiming(i)) out.push(['synced', t('badgeSynced')]);
   else if (i.plainLyrics) out.push(['plain', t('badgePlain')]);
   else out.push(['', t('badgeNone')]);
   return out;
@@ -533,20 +551,23 @@ const choose = async (item: LrclibItem) => {
 
 function openPicker() {
   pickerStatus.textContent = '';
-  pickerQuery.value = track ? `${track.title} ${track.artist}`.trim() : '';
+  pickerTitle.value = track?.title ?? '';
+  pickerArtist.value = track?.artist ?? '';
   renderPicker();
   pickerEl.hidden = false;
 }
 
-$('picker-search').addEventListener('submit', async (e) => {
+pickerForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const q = pickerQuery.value.trim();
+  const title = pickerTitle.value.trim();
+  const artist = pickerArtist.value.trim();
+  const q = `${title} ${artist}`.trim();
   if (!q || !track) return;
-  pickerQuery.blur();
+  blurSearch();
   pickerStatus.textContent = t('searchingShort');
   const key = trackKey(track.title, track.artist);
   try {
-    const results = await searchQuery(q);
+    const results = await searchFields(title, artist);
     if (!track || trackKey(track.title, track.artist) !== key) return;
     stored ??= {
       key,
@@ -587,18 +608,23 @@ pickerWordFirst.addEventListener('change', () => {
 // once the window grows back, or as soon as the results are touched.
 let heightBeforeKeyboard = 0;
 let keyboardShown = false;
-pickerQuery.addEventListener('focus', () => {
+// focusin/focusout on the form, so moving between the two fields doesn't
+// flicker the layout.
+pickerForm.addEventListener('focusin', (e) => {
+  if (pickerForm.contains(e.relatedTarget as Node)) return;
   heightBeforeKeyboard = innerHeight;
   keyboardShown = false;
   pickerEl.classList.add('typing');
 });
-pickerQuery.addEventListener('blur', () => pickerEl.classList.remove('typing'));
-addEventListener('resize', () => {
-  if (document.activeElement !== pickerQuery) return;
-  if (innerHeight < heightBeforeKeyboard - 80) keyboardShown = true;
-  else if (keyboardShown) pickerQuery.blur();
+pickerForm.addEventListener('focusout', (e) => {
+  if (!pickerForm.contains(e.relatedTarget as Node)) pickerEl.classList.remove('typing');
 });
-pickerList.addEventListener('touchstart', () => pickerQuery.blur(), { passive: true });
+addEventListener('resize', () => {
+  if (!pickerForm.contains(document.activeElement)) return;
+  if (innerHeight < heightBeforeKeyboard - 80) keyboardShown = true;
+  else if (keyboardShown) blurSearch();
+});
+pickerList.addEventListener('touchstart', blurSearch, { passive: true });
 // Close on a backdrop tap only if the press also started on the backdrop:
 // focusing the search box moves the sheet mid-tap, and that tap must not
 // count as "outside".
@@ -608,6 +634,108 @@ pickerEl.addEventListener('click', (e) => {
   if (e.target === pickerEl && pressOnBackdrop) pickerEl.hidden = true;
 });
 $('source-btn').addEventListener('click', openPicker);
+
+// ---------- header menu ----------
+
+const menuEl = $('menu');
+const setMenu = (open: boolean) => {
+  menuEl.hidden = !open;
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+};
+$('menu-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMenu(menuEl.hidden);
+});
+// Any item, or any tap elsewhere, closes it. Items keep their own handlers.
+document.addEventListener('click', () => setMenu(false));
+
+// ---------- saved lyrics library ----------
+
+const libraryEl = $('library');
+const libraryList = $('library-list');
+const libraryView = $('library-view');
+const libraryStatus = $('library-status');
+const libraryQuery = $<HTMLInputElement>('library-query');
+const libraryTitle = $('library-title');
+const libraryBack = $('library-back');
+let savedTracks: StoredTrack[] = [];
+
+const showLibraryList = () => {
+  libraryTitle.textContent = t('savedLyrics');
+  libraryBack.hidden = true;
+  libraryView.hidden = true;
+  libraryList.hidden = false;
+  libraryQuery.hidden = false;
+  const q = libraryQuery.value.trim().toLowerCase();
+  const shown = savedTracks.filter((s) => !q || `${s.title} ${s.artist}`.toLowerCase().includes(q));
+  libraryStatus.textContent = savedTracks.length ? t('savedCount', { n: shown.length }) : t('noSavedSongs');
+  libraryList.replaceChildren();
+  for (const s of shown) {
+    const item = s.candidates.find((c) => c.id === s.selectedId);
+    const btn = Object.assign(document.createElement('button'), { className: 'cand' });
+    if (track && trackKey(track.title, track.artist) === s.key) btn.classList.add('selected');
+    const title = Object.assign(document.createElement('div'), { className: 't', textContent: s.title });
+    const meta = Object.assign(document.createElement('div'), {
+      className: 'm',
+      textContent: `${s.artist}${s.durationMs ? ` · ${fmt(s.durationMs)}` : ''}`,
+    });
+    const b = document.createElement('div');
+    const tags: [string, string][] = item ? badges(item) : [['', t('badgeNone')]];
+    for (const [cls, label] of tags) {
+      b.append(Object.assign(document.createElement('span'), { className: `badge ${cls}`, textContent: label }));
+    }
+    btn.append(title, meta, b);
+    btn.addEventListener('click', () => showLibraryTrack(s));
+    libraryList.append(btn);
+  }
+};
+
+/** Read-only view of a saved song's chosen lyrics, with romanization. */
+const showLibraryTrack = (s: StoredTrack) => {
+  libraryTitle.textContent = s.title;
+  libraryBack.hidden = false;
+  libraryList.hidden = true;
+  libraryQuery.hidden = true;
+  libraryView.hidden = false;
+  libraryView.replaceChildren();
+  libraryView.scrollTop = 0;
+  libraryStatus.textContent = s.artist;
+
+  const item = s.candidates.find((c) => c.id === s.selectedId);
+  if (!item) {
+    libraryView.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t('noLyricsChosen') }));
+    return;
+  }
+  const result = toLyricResult(item);
+  const texts = result.lines?.length ? result.lines.map((l) => l.text) : (result.lyrics ?? '').split('\n');
+  for (const text of texts) {
+    const el = Object.assign(document.createElement('div'), { className: 'lib-line' });
+    const textEl = Object.assign(document.createElement('div'), { className: 'text', textContent: text || ' ' });
+    const romanEl = Object.assign(document.createElement('div'), { className: 'roman' });
+    el.append(textEl, romanEl);
+    libraryView.append(el);
+    if (settings.romanization && text.trim()) {
+      romanizeCached(text)
+        .then((roman) => {
+          if (simplifyUnicode(roman) !== simplifyUnicode(text)) romanEl.textContent = roman;
+        })
+        .catch(() => {});
+    }
+  }
+};
+
+$('library-btn').addEventListener('click', async () => {
+  libraryQuery.value = '';
+  savedTracks = (await listTracks()).sort((a, b) => b.fetchedAt - a.fetchedAt);
+  showLibraryList();
+  libraryEl.hidden = false;
+});
+libraryQuery.addEventListener('input', showLibraryList);
+libraryBack.addEventListener('click', showLibraryList);
+$('library-close').addEventListener('click', () => (libraryEl.hidden = true));
+libraryEl.addEventListener('click', (e) => {
+  if (e.target === libraryEl) libraryEl.hidden = true;
+});
 
 // ---------- media controls ----------
 
@@ -735,6 +863,9 @@ const applySettingsUi = () => {
   optInexact.checked = settings.showLyricsEvenIfInexact;
   optLang.value = settings.lang;
   optKoRoman.value = settings.koreanRomanizer;
+  fontCurrent.textContent = fontLabel(settings.lyricsFont);
+  fontCurrent.style.fontFamily = fontSample.style.fontFamily = LYRICS_FONTS[settings.lyricsFont] ?? LYRICS_FONTS.system;
+  fontSample.textContent = FONT_SAMPLE;
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
   fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
   const root = document.documentElement.style;
@@ -747,10 +878,13 @@ const applySettingsUi = () => {
   romanSizeLabel.textContent = t(settings.romanAsMain ? 'originalSize' : 'romanSize');
   root.setProperty('--roman-scale', String(settings.romanScale));
   root.setProperty('--font-scale', String(settings.fontScale));
+  root.setProperty('--lyrics-font', LYRICS_FONTS[settings.lyricsFont] ?? LYRICS_FONTS.system);
 };
 
-$('settings-btn').addEventListener('click', () => {
-  settingsEl.hidden = !settingsEl.hidden;
+$('settings-btn').addEventListener('click', () => (settingsEl.hidden = false));
+$('settings-close').addEventListener('click', () => (settingsEl.hidden = true));
+settingsEl.addEventListener('click', (e) => {
+  if (e.target === settingsEl) settingsEl.hidden = true;
 });
 optRomanize.addEventListener('change', () => {
   settings.romanization = optRomanize.checked;
@@ -782,6 +916,38 @@ optKoRoman.addEventListener('change', () => {
   setKoreanRomanizer(settings.koreanRomanizer);
   romanCache.clear();
   if (track) void loadLyrics(track);
+});
+const fontLabel = (f: LyricsFont) =>
+  ({ system: t('fontSystem'), serif: t('fontSerif'), mono: t('fontMono') })[f as string] ??
+  ({ atkinson: 'Atkinson Hyperlegible', plex: 'IBM Plex Sans', 'open-sans': 'Open Sans' })[f as string] ??
+  f;
+
+/** One option per font, each drawn in its own font with the I/l sample. */
+const renderFontList = () => {
+  fontList.replaceChildren();
+  for (const f of Object.keys(LYRICS_FONTS) as LyricsFont[]) {
+    const btn = document.createElement('button');
+    btn.className = 'font-option' + (f === settings.lyricsFont ? ' selected' : '');
+    btn.style.fontFamily = LYRICS_FONTS[f];
+    const name = Object.assign(document.createElement('div'), { className: 'name', textContent: fontLabel(f) });
+    const sample = Object.assign(document.createElement('div'), { className: 'sample', textContent: FONT_SAMPLE });
+    btn.append(name, sample);
+    btn.addEventListener('click', () => {
+      settings.lyricsFont = f;
+      saveSettings();
+      applySettingsUi();
+      fontPickerEl.hidden = true;
+    });
+    fontList.append(btn);
+  }
+};
+$('font-btn').addEventListener('click', () => {
+  renderFontList();
+  fontPickerEl.hidden = false;
+});
+$('font-close').addEventListener('click', () => (fontPickerEl.hidden = true));
+fontPickerEl.addEventListener('click', (e) => {
+  if (e.target === fontPickerEl) fontPickerEl.hidden = true;
 });
 optLang.addEventListener('change', () => {
   settings.lang = optLang.value as LangSetting;
