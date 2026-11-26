@@ -59,22 +59,35 @@ const settings = {
   /** romanized line size relative to the original line */
   romanScale: 0.7,
   /** show the romanization as the main (big) line and the original below it */
-  romanAsMain: false,
+  romanAsMain: true,
   /** original line size relative to the main line, used when romanAsMain */
   originalScale: 0.7,
   koreanRomanizer: 'laotouzi' as KoreanRomanizer,
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
+  /** bumped when a default changes in a way saved settings should pick up */
+  version: 2,
   fontScale: 1,
   lang: 'auto' as LangSetting,
 };
+/** Version of the settings that were saved; 0 = nothing saved (fresh install). */
+let savedVersion = 0;
 try {
-  Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null');
+  if (saved && typeof saved === 'object') {
+    savedVersion = typeof saved.version === 'number' ? saved.version : 1;
+    Object.assign(settings, saved);
+  }
 } catch {
   /* private storage unavailable: keep defaults */
 }
-// Older versions had a "big romanization" on/off switch.
 {
+  // v2: "romanized lyrics as main lyrics" became the default. Settings saved
+  // before that always stored false, so switch them over once.
+  if (savedVersion === 1) settings.romanAsMain = true;
+  settings.version = 2;
+
+  // Older versions had a "big romanization" on/off switch.
   const legacy = settings as typeof settings & { bigRomanization?: boolean };
   if (legacy.bigRomanization !== undefined) {
     if (legacy.bigRomanization) settings.romanScale = 1;
@@ -487,8 +500,15 @@ $('picker-search').addEventListener('submit', async (e) => {
 });
 
 $('picker-close').addEventListener('click', () => (pickerEl.hidden = true));
+pickerQuery.addEventListener('focus', () => pickerEl.classList.add('typing'));
+pickerQuery.addEventListener('blur', () => pickerEl.classList.remove('typing'));
+// Close on a backdrop tap only if the press also started on the backdrop:
+// focusing the search box moves the sheet mid-tap, and that tap must not
+// count as "outside".
+let pressOnBackdrop = false;
+pickerEl.addEventListener('pointerdown', (e) => (pressOnBackdrop = e.target === pickerEl));
 pickerEl.addEventListener('click', (e) => {
-  if (e.target === pickerEl) pickerEl.hidden = true;
+  if (e.target === pickerEl && pressOnBackdrop) pickerEl.hidden = true;
 });
 $('source-btn').addEventListener('click', openPicker);
 

@@ -261,3 +261,8 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
   text-align: center;
 }
 #toast[hidden] { display: none; }
+
+/* While typing a search, pin the picker to the top so no keyboard (docked,
+   floating, or one that doesn't report its height) can cover the input. */
+#picker.typing { align-items: flex-start; }
+#picker.typing .sheet { border-radius: 0 0 16px 16px; max-height: 55%; }

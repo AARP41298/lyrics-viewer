@@ -82,7 +82,10 @@ class MainActivity : Activity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // Edge-to-edge apps aren't resized for the keyboard, so pad for it
+            // ourselves; otherwise it covers the lyrics search box.
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
         setContentView(root)
