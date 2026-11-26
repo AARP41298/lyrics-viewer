@@ -5,6 +5,7 @@
   --mid: rgba(255, 255, 255, 0.6);
   --accent: #ff4e45;
   --roman-scale: 0.7;
+  --original-scale: 0.7;
   --font-scale: 1;
   font-family: system-ui, -apple-system, 'Roboto', sans-serif;
   color-scheme: dark;
@@ -110,6 +111,23 @@ svg[hidden] { display: none; }
   opacity: 0.85;
 }
 .line .roman:empty { display: none; }
+
+/* "Romanized lyrics as main lyrics": the romanization takes the main slot
+   (main font size, bold) and the original moves below at the secondary size.
+   Lines that need no romanization (e.g. English) are main-size either way. */
+.roman-main .line.has-roman { display: flex; flex-direction: column-reverse; }
+.roman-main .line.has-roman .roman {
+  font-size: 1em;
+  font-weight: 700;
+  margin-top: 0;
+  opacity: 1;
+}
+.roman-main .line.has-roman .text {
+  font-size: calc(1em * var(--original-scale));
+  font-weight: 500;
+  margin-top: 4px;
+  opacity: 0.85;
+}
 
 .word { transition: color 0.15s; }
 .line.current .word { color: var(--dim); }

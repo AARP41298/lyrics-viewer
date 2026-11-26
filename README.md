@@ -39,7 +39,8 @@ YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJa
   sheet. If the lyrics need romanization, it first asks for a format: original then romanized,
   intercalated, only original, or only romanized. The text ends with
   "Shared by Lyrics Viewer (Created by AARP Music)".
-- **⚙ menu:** romanization, inexact matching, text size, romanized size, timing offset,
+- **⚙ menu:** romanization, romanized lyrics as main lyrics, inexact matching, main font size,
+  romanized (or original) size, timing offset,
   language (device / English / Español (México)), credits.
 
 ## Build

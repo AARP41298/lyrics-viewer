@@ -52,6 +52,10 @@ const settings = {
   romanization: true,
   /** romanized line size relative to the original line */
   romanScale: 0.7,
+  /** show the romanization as the main (big) line and the original below it */
+  romanAsMain: false,
+  /** original line size relative to the main line, used when romanAsMain */
+  originalScale: 0.7,
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
   fontScale: 1,
@@ -91,6 +95,8 @@ const optInexact = $<HTMLInputElement>('opt-inexact');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
 const romanValue = $('roman-value');
+const romanSizeLabel = $('roman-size-label');
+const optRomanMain = $<HTMLInputElement>('opt-roman-main');
 const creditsEl = $('credits');
 const shareEl = $('share');
 const toastEl = $('toast');
@@ -182,6 +188,7 @@ const addRomanization = async (el: HTMLElement, text: string, token: number) => 
     if (token !== trackToken) return;
     if (simplifyUnicode(roman) === simplifyUnicode(text)) return;
     el.querySelector('.roman')!.textContent = roman;
+    el.classList.add('has-roman');
   } catch (e) {
     console.warn('romanization failed', e);
   }
@@ -605,7 +612,13 @@ const applySettingsUi = () => {
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
   fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
   const root = document.documentElement.style;
-  romanValue.textContent = `${Math.round(settings.romanScale * 100)}%`;
+  const secondary = settings.romanAsMain ? settings.originalScale : settings.romanScale;
+  romanValue.textContent = `${Math.round(secondary * 100)}%`;
+  root.setProperty('--original-scale', String(settings.originalScale));
+  optRomanMain.checked = settings.romanAsMain;
+  document.body.classList.toggle('roman-main', settings.romanAsMain);
+  // The second stepper sizes whichever line is secondary.
+  romanSizeLabel.textContent = t(settings.romanAsMain ? 'originalSize' : 'romanSize');
   root.setProperty('--roman-scale', String(settings.romanScale));
   root.setProperty('--font-scale', String(settings.fontScale));
 };
@@ -641,6 +654,7 @@ optLang.addEventListener('change', () => {
   settings.lang = optLang.value as LangSetting;
   saveSettings();
   setLang(resolveLang(settings.lang));
+  applySettingsUi();
   // Re-render whatever message is showing in the new language.
   if (track) void loadLyrics(track);
   else {
@@ -650,12 +664,19 @@ optLang.addEventListener('change', () => {
 });
 settingsEl.querySelectorAll<HTMLButtonElement>('[data-roman]').forEach((b) =>
   b.addEventListener('click', () => {
-    const next = Math.round((settings.romanScale + Number(b.dataset.roman)) * 10) / 10;
-    settings.romanScale = Math.min(1.5, Math.max(0.4, next));
+    // Sizes whichever line is secondary; each mode keeps its own value.
+    const key = settings.romanAsMain ? 'originalScale' : 'romanScale';
+    const next = Math.round((settings[key] + Number(b.dataset.roman)) * 10) / 10;
+    settings[key] = Math.min(1.5, Math.max(0.4, next));
     saveSettings();
     applySettingsUi();
   }),
 );
+optRomanMain.addEventListener('change', () => {
+  settings.romanAsMain = optRomanMain.checked;
+  saveSettings();
+  applySettingsUi();
+});
 $('credits-btn').addEventListener('click', () => (creditsEl.hidden = false));
 $('credits-close').addEventListener('click', () => (creditsEl.hidden = true));
 creditsEl.addEventListener('click', (e) => {

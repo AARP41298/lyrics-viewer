@@ -27,6 +27,7 @@
 
     <div id="settings" hidden>
       <label><input type="checkbox" id="opt-romanize" /> <span data-i18n="romanization"></span></label>
+      <label><input type="checkbox" id="opt-roman-main" /> <span data-i18n="romanMain"></span></label>
       <label><input type="checkbox" id="opt-inexact" /> <span data-i18n="showInexact"></span></label>
       <div class="offset">
         <span data-i18n="textSize"></span>
@@ -35,7 +36,7 @@
         <button data-font="0.1" data-i18n-aria="largerText">A+</button>
       </div>
       <div class="offset">
-        <span data-i18n="romanSize"></span>
+        <span id="roman-size-label"></span>
         <button data-roman="-0.1" data-i18n-aria="smallerRoman">A−</button>
         <span id="roman-value">70%</span>
         <button data-roman="0.1" data-i18n-aria="largerRoman">A+</button>
