@@ -50,7 +50,8 @@ declare global {
 const SETTINGS_KEY = 'lyrics-viewer-settings';
 const settings = {
   romanization: true,
-  bigRomanization: false,
+  /** romanized line size relative to the original line */
+  romanScale: 0.7,
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
   fontScale: 1,
@@ -60,6 +61,14 @@ try {
   Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
 } catch {
   /* private storage unavailable: keep defaults */
+}
+// Older versions had a "big romanization" on/off switch.
+{
+  const legacy = settings as typeof settings & { bigRomanization?: boolean };
+  if (legacy.bigRomanization !== undefined) {
+    if (legacy.bigRomanization) settings.romanScale = 1;
+    delete legacy.bigRomanization;
+  }
 }
 const saveSettings = () => {
   try {
@@ -78,10 +87,10 @@ const lyricsEl = $('lyrics');
 const permissionEl = $('permission');
 const settingsEl = $('settings');
 const optRomanize = $<HTMLInputElement>('opt-romanize');
-const optBigRoman = $<HTMLInputElement>('opt-big-roman');
 const optInexact = $<HTMLInputElement>('opt-inexact');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
+const romanValue = $('roman-value');
 const creditsEl = $('credits');
 const shareEl = $('share');
 const toastEl = $('toast');
@@ -591,13 +600,13 @@ window.__native = {
 
 const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
-  optBigRoman.checked = settings.bigRomanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
   optLang.value = settings.lang;
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
   fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
   const root = document.documentElement.style;
-  root.setProperty('--roman-scale', settings.bigRomanization ? '1' : '0.7');
+  romanValue.textContent = `${Math.round(settings.romanScale * 100)}%`;
+  root.setProperty('--roman-scale', String(settings.romanScale));
   root.setProperty('--font-scale', String(settings.fontScale));
 };
 
@@ -608,11 +617,6 @@ optRomanize.addEventListener('change', () => {
   settings.romanization = optRomanize.checked;
   saveSettings();
   if (track) void loadLyrics(track);
-});
-optBigRoman.addEventListener('change', () => {
-  settings.bigRomanization = optBigRoman.checked;
-  saveSettings();
-  applySettingsUi();
 });
 optInexact.addEventListener('change', () => {
   settings.showLyricsEvenIfInexact = optInexact.checked;
@@ -644,6 +648,14 @@ optLang.addEventListener('change', () => {
     showMessage(t('playSomething'));
   }
 });
+settingsEl.querySelectorAll<HTMLButtonElement>('[data-roman]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const next = Math.round((settings.romanScale + Number(b.dataset.roman)) * 10) / 10;
+    settings.romanScale = Math.min(1.5, Math.max(0.4, next));
+    saveSettings();
+    applySettingsUi();
+  }),
+);
 $('credits-btn').addEventListener('click', () => (creditsEl.hidden = false));
 $('credits-close').addEventListener('click', () => (creditsEl.hidden = true));
 creditsEl.addEventListener('click', (e) => {
