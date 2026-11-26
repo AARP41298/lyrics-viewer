@@ -167,6 +167,13 @@ let lineEls: HTMLElement[] = [];
 let lineWords: { el: HTMLElement; t: number }[][] = [];
 let currentIndex = -1;
 let userScrollUntil = 0;
+/** Next frame scrolls to the current line instantly, even if it didn't change. */
+let forceJump = false;
+const resumeFollow = () => {
+  userScrollUntil = 0;
+  scrollTarget = -1;
+  forceJump = true;
+};
 let seeking = false;
 /** What is on screen right now, for sharing. */
 let shownResult: LyricResult | null = null;
@@ -308,6 +315,10 @@ const renderLyrics = (result: LyricResult, token: number) => {
 
   if (result.lines?.length) {
     lyricsEl.className = 'synced';
+    // A new song starts at the top and follows right away, even if the old
+    // one was scrolled by hand.
+    lyricsEl.scrollTop = 0;
+    resumeFollow();
     lines = result.lines;
     lineWords = lines.map(() => []);
     lineEls = lines.map((line, idx) => {
@@ -362,9 +373,10 @@ let scrollTarget = -1;
  * around, so the target is recomputed and followed whenever it drifts.
  */
 const followCurrent = (jump: boolean) => {
+  if (performance.now() < userScrollUntil) return;
   const el = lineEls[currentIndex];
-  if (!el || performance.now() < userScrollUntil) return;
-  const target = Math.round(el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2);
+  // Before the first line (intro, or a new song) the top of the lyrics shows.
+  const target = el ? Math.round(el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2) : 0;
   if (Math.abs(target - scrollTarget) < 4 && !jump) return;
   const far = Math.abs(target - lyricsEl.scrollTop) > lyricsEl.clientHeight;
   scrollTarget = target;
@@ -391,9 +403,10 @@ const tick = () => {
       else break;
     }
 
-    let jumped = false;
+    let jumped = forceJump;
+    forceJump = false;
     if (idx !== currentIndex) {
-      jumped = Math.abs(idx - currentIndex) > 1;
+      jumped ||= Math.abs(idx - currentIndex) > 1;
       currentIndex = idx;
       lineEls.forEach((el, i) => {
         el.classList.toggle('previous', i < idx);
@@ -742,6 +755,8 @@ libraryEl.addEventListener('click', (e) => {
 function seekTo(ms: number) {
   const target = Math.max(0, ms);
   window.AndroidBridge?.seekTo(target);
+  // Seeking is a request to see that spot: drop any manual-scroll pause.
+  resumeFollow();
   // Optimistic: the real state follows via onPlayback.
   playback = { ...playback, positionMs: target };
   playbackAt = performance.now();
@@ -983,8 +998,9 @@ creditsEl.addEventListener('click', (e) => {
 });
 $('grant').addEventListener('click', () => window.AndroidBridge?.openPermissionSettings());
 
-// Manual scrolling pauses auto-follow for a few seconds.
-for (const ev of ['touchstart', 'wheel'] as const) {
+// Manual scrolling pauses auto-follow for a few seconds. Only a drag or wheel
+// counts: a tap (e.g. on a line to seek to it) must not pause following.
+for (const ev of ['touchmove', 'wheel'] as const) {
   lyricsEl.addEventListener(
     ev,
     () => {
