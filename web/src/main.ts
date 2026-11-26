@@ -8,6 +8,8 @@ import {
   type LrclibItem,
 } from './lyrics/lrclib';
 import { canonicalize, romanize, simplifyUnicode } from './lyrics/romanize';
+import { resolveLang, setLang, t, type LangSetting } from './i18n';
+import { buildShareText, type ShareFormat, type ShareLine } from './share';
 import { getTrack, putTrack, trackKey, type StoredTrack } from './store';
 
 import type { LineLyrics, LyricResult, SearchSongInfo } from './lyrics/types';
@@ -32,6 +34,7 @@ declare global {
       pause(): void;
       skipNext(): void;
       skipPrevious(): void;
+      share(text: string, chooserTitle: string): void;
       openPermissionSettings(): void;
     };
     __native: {
@@ -51,6 +54,7 @@ const settings = {
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
   fontScale: 1,
+  lang: 'auto' as LangSetting,
 };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
@@ -79,6 +83,9 @@ const optInexact = $<HTMLInputElement>('opt-inexact');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
 const creditsEl = $('credits');
+const shareEl = $('share');
+const toastEl = $('toast');
+const optLang = $<HTMLSelectElement>('opt-lang');
 const posEl = $('pos');
 const durEl = $('dur');
 const seekEl = $<HTMLInputElement>('seek');
@@ -102,6 +109,19 @@ let lineEls: HTMLElement[] = [];
 let currentIndex = -1;
 let userScrollUntil = 0;
 let seeking = false;
+/** What is on screen right now, for sharing. */
+let shownResult: LyricResult | null = null;
+/** text -> romanization, shared by the lyric view and sharing */
+const romanCache = new Map<string, Promise<string>>();
+const romanizeCached = (text: string) => {
+  let p = romanCache.get(text);
+  if (!p) {
+    p = romanize(text).then(canonicalize);
+    p.catch(() => romanCache.delete(text));
+    romanCache.set(text, p);
+  }
+  return p;
+};
 
 // Last playback report, plus when (performance.now) we received it.
 let playback: Playback = { positionMs: 0, speed: 0, playing: false };
@@ -111,11 +131,11 @@ const positionMs = () =>
   playback.positionMs + (performance.now() - playbackAt) * playback.speed;
 const lyricTimeMs = () => positionMs() + settings.offsetMs;
 
-const songInfo = (t: Track): SearchSongInfo => ({
-  title: t.title,
-  artist: t.artist,
-  album: t.album,
-  songDuration: t.durationMs / 1000,
+const songInfo = (song: Track): SearchSongInfo => ({
+  title: song.title,
+  artist: song.artist,
+  album: song.album,
+  songDuration: song.durationMs / 1000,
 });
 
 const fmt = (ms: number) => {
@@ -132,6 +152,7 @@ const showMessage = (
   lines = [];
   lineEls = [];
   currentIndex = -1;
+  shownResult = null;
   lyricsEl.className = '';
   const box = Object.assign(document.createElement('div'), { className: 'message', textContent: text });
   for (const b of buttons) {
@@ -148,7 +169,7 @@ const showMessage = (
 const addRomanization = async (el: HTMLElement, text: string, token: number) => {
   if (!settings.romanization || !text.trim()) return;
   try {
-    const roman = canonicalize(await romanize(text));
+    const roman = await romanizeCached(text);
     if (token !== trackToken) return;
     if (simplifyUnicode(roman) === simplifyUnicode(text)) return;
     el.querySelector('.roman')!.textContent = roman;
@@ -167,6 +188,7 @@ const lineElement = () => {
 };
 
 const renderLyrics = (result: LyricResult, token: number) => {
+  shownResult = result;
   lyricsEl.replaceChildren();
   currentIndex = -1;
 
@@ -265,6 +287,15 @@ const tick = () => {
 
 // ---------- lyrics loading + offline store ----------
 
+const errorText = (e: unknown) => {
+  if (e instanceof LrclibError) {
+    if (e.kind === 'timeout') return t('errTimeout');
+    if (e.kind === 'offline') return t('errOffline');
+    if (e.kind === 'http') return t('errHttp', { status: e.status ?? '?' });
+  }
+  return t('errOther', { msg: (e as Error).message });
+};
+
 const mergeCandidates = (old: LrclibItem[], fresh: LrclibItem[]) => {
   const byId = new Map(old.map((i) => [i.id, i]));
   for (const i of fresh) byId.set(i.id, i);
@@ -278,13 +309,13 @@ const showStored = (s: StoredTrack, token: number) => {
     return;
   }
   if (s.candidates.length) {
-    showMessage(`No exact match\n${s.candidates.length} result(s) saved`, [
-      { label: 'Choose lyrics', onClick: openPicker },
+    showMessage(t('noExactMatch', { n: s.candidates.length }), [
+      { label: t('chooseLyrics'), onClick: openPicker },
     ]);
   } else {
-    showMessage('No lyrics found on LRCLib', [
-      { label: 'Search again', icon: RETRY_ICON, onClick: () => track && loadLyrics(track, true) },
-      { label: 'Search manually', onClick: openPicker },
+    showMessage(t('noLyrics'), [
+      { label: t('searchAgain'), icon: RETRY_ICON, onClick: () => track && loadLyrics(track, true) },
+      { label: t('searchManually'), onClick: openPicker },
     ]);
   }
 };
@@ -293,9 +324,9 @@ const showStored = (s: StoredTrack, token: number) => {
  * Saved results are shown straight away (and work offline). LRCLib is only
  * queried for songs never seen before, or when `refresh` is requested.
  */
-const loadLyrics = async (t: Track, refresh = false) => {
+const loadLyrics = async (song: Track, refresh = false) => {
   const token = ++trackToken;
-  const key = trackKey(t.title, t.artist);
+  const key = trackKey(song.title, song.artist);
 
   stored = await getTrack(key);
   if (token !== trackToken) return;
@@ -304,10 +335,10 @@ const loadLyrics = async (t: Track, refresh = false) => {
     showStored(stored, token);
     return;
   }
-  if (!stored) showMessage('Searching LRCLib…');
+  if (!stored) showMessage(t('searching'));
 
   try {
-    const info = songInfo(t);
+    const info = songInfo(song);
     const fresh = await searchCandidates(info, settings.showLyricsEvenIfInexact);
     if (token !== trackToken) return;
 
@@ -315,9 +346,9 @@ const loadLyrics = async (t: Track, refresh = false) => {
     const best = pickBest(fresh, info);
     stored = {
       key,
-      title: t.title,
-      artist: t.artist,
-      durationMs: t.durationMs,
+      title: song.title,
+      artist: song.artist,
+      durationMs: song.durationMs,
       candidates,
       selectedId: stored?.manual ? stored.selectedId : (best?.id ?? null),
       manual: stored?.manual ?? false,
@@ -328,15 +359,15 @@ const loadLyrics = async (t: Track, refresh = false) => {
     showStored(stored, token);
   } catch (e) {
     if (token !== trackToken) return;
-    const msg = e instanceof LrclibError ? e.message : `Error: ${(e as Error).message}`;
+    const msg = errorText(e);
     if (stored) {
       // Keep showing what we have; just report the failed refresh.
       showStored(stored, token);
       pickerStatus.textContent = msg;
       return;
     }
-    showMessage(`Could not load lyrics\n${msg}`, [
-      { label: 'Retry', icon: RETRY_ICON, onClick: () => track && loadLyrics(track) },
+    showMessage(t('couldNotLoad', { msg }), [
+      { label: t('retry'), icon: RETRY_ICON, onClick: () => track && loadLyrics(track) },
     ]);
   }
 };
@@ -345,23 +376,23 @@ const loadLyrics = async (t: Track, refresh = false) => {
 
 const badges = (i: LrclibItem) => {
   const out: [string, string][] = [];
-  if (i.instrumental) out.push(['off', 'instrumental']);
-  else if (i.lyricsfile || /<\d+:\d+\.\d+>/.test(i.syncedLyrics ?? '')) out.push(['word', 'word-synced']);
-  else if (i.syncedLyrics) out.push(['synced', 'synced']);
-  else if (i.plainLyrics) out.push(['', 'plain']);
-  else out.push(['off', 'no lyrics']);
+  if (i.instrumental) out.push(['off', t('badgeInstrumental')]);
+  else if (i.lyricsfile || /<\d+:\d+\.\d+>/.test(i.syncedLyrics ?? '')) out.push(['word', t('badgeWord')]);
+  else if (i.syncedLyrics) out.push(['synced', t('badgeSynced')]);
+  else if (i.plainLyrics) out.push(['', t('badgePlain')]);
+  else out.push(['off', t('badgeNone')]);
   return out;
 };
 
 const renderPicker = () => {
   pickerList.replaceChildren();
   if (!track || !stored) {
-    pickerStatus.textContent = track ? 'Loading…' : 'Nothing playing';
+    pickerStatus.textContent = track ? t('loading') : t('nothingPlaying');
     return;
   }
   const info = songInfo(track);
   const ranked = rankCandidates(stored.candidates, info);
-  if (!ranked.length) pickerStatus.textContent ||= 'No saved results. Try a search.';
+  if (!ranked.length) pickerStatus.textContent ||= t('noSaved');
 
   for (const item of ranked) {
     const btn = document.createElement('button');
@@ -407,7 +438,7 @@ $('picker-search').addEventListener('submit', async (e) => {
   const q = pickerQuery.value.trim();
   if (!q || !track) return;
   pickerQuery.blur();
-  pickerStatus.textContent = 'Searching…';
+  pickerStatus.textContent = t('searchingShort');
   const key = trackKey(track.title, track.artist);
   try {
     const results = await searchQuery(q);
@@ -424,9 +455,9 @@ $('picker-search').addEventListener('submit', async (e) => {
     };
     stored.candidates = mergeCandidates(stored.candidates, results);
     await putTrack(stored);
-    pickerStatus.textContent = `${results.length} result(s) for “${q}”, all saved`;
+    pickerStatus.textContent = t('resultsSaved', { n: results.length, q });
   } catch (err) {
-    pickerStatus.textContent = (err as Error).message;
+    pickerStatus.textContent = errorText(err);
   }
   renderPicker();
 });
@@ -463,19 +494,87 @@ seekEl.addEventListener('change', () => {
 
 // ---------- native callbacks ----------
 
+// ---------- sharing ----------
+
+let toastTimer = 0;
+const toast = (text: string) => {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), 2500);
+};
+
+let pendingShare: ShareLine[] | null = null;
+
+const sendShare = (shareLines: ShareLine[], format: ShareFormat | null) => {
+  const text = buildShareText({
+    title: track?.title ?? shownResult?.title ?? '',
+    artist: track?.artist ?? shownResult?.artists.join(', ') ?? '',
+    lines: shareLines,
+    format,
+    footer: t('sharedBy'),
+  });
+  window.AndroidBridge?.share(text, t('shareTitle'));
+};
+
+$('share-btn').addEventListener('click', async () => {
+  const result = shownResult;
+  if (!result) {
+    toast(t('nothingToShare'));
+    return;
+  }
+  const texts = result.lines?.length
+    ? result.lines.map((l) => l.text)
+    : (result.lyrics ?? '').split('\n');
+
+  toast(t('preparing'));
+  // Romanize everything (cached from the view when possible), even when the
+  // romanization setting is off: the format is chosen per share.
+  const shareLines = await Promise.all(
+    texts.map(async (text) => ({
+      text,
+      roman: text.trim() ? await romanizeCached(text).catch(() => text) : '',
+    })),
+  );
+  if (result !== shownResult) return;
+  toastEl.hidden = true;
+
+  const needsRoman = shareLines.some(
+    (l) => l.text.trim() && simplifyUnicode(l.roman) !== simplifyUnicode(l.text),
+  );
+  if (!needsRoman) {
+    sendShare(shareLines, null);
+    return;
+  }
+  pendingShare = shareLines;
+  shareEl.hidden = false;
+});
+
+shareEl.querySelectorAll<HTMLButtonElement>('[data-format]').forEach((b) =>
+  b.addEventListener('click', () => {
+    shareEl.hidden = true;
+    if (pendingShare) sendShare(pendingShare, b.dataset.format as ShareFormat);
+    pendingShare = null;
+  }),
+);
+$('share-close').addEventListener('click', () => (shareEl.hidden = true));
+shareEl.addEventListener('click', (e) => {
+  if (e.target === shareEl) shareEl.hidden = true;
+});
+
 window.__native = {
-  onTrack(t) {
-    track = t;
+  onTrack(song) {
+    track = song;
     stored = undefined;
-    titleEl.textContent = t?.title || 'Nothing playing';
-    artistEl.textContent = t?.artist ?? '';
+    titleEl.textContent = song?.title || t('nothingPlaying');
+    artistEl.textContent = song?.artist ?? '';
     if (!pickerEl.hidden) pickerEl.hidden = true;
-    if (!t || !t.title) {
+    if (!song || !song.title) {
       trackToken++;
-      showMessage('Play something in YouTube Music');
+      showMessage(t('playSomething'));
       return;
     }
-    void loadLyrics(t);
+    void loadLyrics(song);
   },
   onPlayback(p) {
     playback = p;
@@ -494,6 +593,7 @@ const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
   optBigRoman.checked = settings.bigRomanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
+  optLang.value = settings.lang;
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
   fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
   const root = document.documentElement.style;
@@ -533,6 +633,17 @@ settingsEl.querySelectorAll<HTMLButtonElement>('[data-font]').forEach((b) =>
     applySettingsUi();
   }),
 );
+optLang.addEventListener('change', () => {
+  settings.lang = optLang.value as LangSetting;
+  saveSettings();
+  setLang(resolveLang(settings.lang));
+  // Re-render whatever message is showing in the new language.
+  if (track) void loadLyrics(track);
+  else {
+    titleEl.textContent = t('nothingPlaying');
+    showMessage(t('playSomething'));
+  }
+});
 $('credits-btn').addEventListener('click', () => (creditsEl.hidden = false));
 $('credits-close').addEventListener('click', () => (creditsEl.hidden = true));
 creditsEl.addEventListener('click', (e) => {
@@ -552,8 +663,11 @@ for (const ev of ['touchstart', 'wheel'] as const) {
   );
 }
 
+setLang(resolveLang(settings.lang));
 applySettingsUi();
-showMessage('Play something in YouTube Music');
+// The title is set from code (not data-i18n) so a language switch never overwrites a song title.
+titleEl.textContent = t('nothingPlaying');
+showMessage(t('playSomething'));
 requestAnimationFrame(tick);
 
 if (window.AndroidBridge) {
@@ -571,6 +685,11 @@ if (window.AndroidBridge) {
       pause: () => set({ playing: false, speed: 0 }),
       skipNext() {},
       skipPrevious() {},
+      share(text) {
+        console.log(text);
+        (window as unknown as { __lastShare: string }).__lastShare = text;
+        toast('Copied to console');
+      },
     };
     window.__native.onTrack({
       title: q.get('title')!,

@@ -35,7 +35,12 @@ YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJa
   duration difference), with a free-text LRCLib search. Search results are saved too. A
   hand-picked result sticks.
 - **Errors:** if LRCLib is unreachable, a Retry button appears.
-- **⚙ menu:** romanization, big romanization, inexact matching, text size, timing offset, credits.
+- **Share:** the share button sends the lyrics to WhatsApp or any app through Android's share
+  sheet. If the lyrics need romanization, it first asks for a format: original then romanized,
+  intercalated, only original, or only romanized. The text ends with
+  "Shared by Lyrics Viewer (Created by AARP Music)".
+- **⚙ menu:** romanization, big romanization, inexact matching, text size, timing offset,
+  language (device / English / Español (México)), credits.
 
 ## Build
 
@@ -66,6 +71,8 @@ to fake a playing track.
   ships as `*.dat.gzip` because the Android build silently gunzips `*.gz` assets.
   `MainActivity` and the Vite dev server map kuromoji's `*.dat.gz` requests to those files.
 - Only new songs (or a manual search) need internet.
+- UI strings live in `web/src/i18n.ts` (English and es-MX). Any Spanish device locale uses es-MX;
+  everything else uses English.
 - The media session doesn't expose YouTube's video ID or the original-language title, so
   matching uses only title + artist + duration.
 

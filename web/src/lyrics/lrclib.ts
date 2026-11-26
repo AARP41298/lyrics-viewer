@@ -25,7 +25,15 @@ export type LrclibItem = {
   lyricsfile?: string | null;
 };
 
-export class LrclibError extends Error {}
+/** Carries a machine-readable kind so the UI can translate it. */
+export class LrclibError extends Error {
+  constructor(
+    readonly kind: 'timeout' | 'offline' | 'http' | 'format',
+    readonly status?: number,
+  ) {
+    super(status ? `${kind} ${status}` : kind);
+  }
+}
 
 const searchApi = async (query: URLSearchParams): Promise<LrclibItem[]> => {
   let response: Response;
@@ -35,17 +43,15 @@ const searchApi = async (query: URLSearchParams): Promise<LrclibItem[]> => {
     });
   } catch (e) {
     const name = (e as Error).name;
-    throw new LrclibError(
-      name === 'TimeoutError' ? 'LRCLib timed out' : 'No connection to LRCLib',
-    );
+    throw new LrclibError(name === 'TimeoutError' ? 'timeout' : 'offline');
   }
   if (!response.ok) {
     // HTTP/2 responses have no statusText, so report the code.
-    throw new LrclibError(`LRCLib answered HTTP ${response.status}`);
+    throw new LrclibError('http', response.status);
   }
   const data = (await response.json()) as LrclibItem[];
   if (!Array.isArray(data)) {
-    throw new LrclibError(`Expected an array, instead got ${typeof data}`);
+    throw new LrclibError('format');
   }
   return data;
 };

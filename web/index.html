@@ -10,34 +10,46 @@
   <body>
     <header id="header">
       <div id="now">
-        <div id="title">Nothing playing</div>
+        <div id="title"></div>
         <div id="artist"></div>
       </div>
-      <button id="source-btn" class="icon" aria-label="Choose lyrics">
+      <button id="share-btn" class="icon" data-i18n-aria="share">
+        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+      </button>
+      <button id="source-btn" class="icon" data-i18n-aria="chooseLyrics">
         <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15v6m0 0-2.5-2.5M17 21l2.5-2.5" /></svg>
       </button>
-      <button id="settings-btn" class="icon" aria-label="Settings">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>
+      <button id="settings-btn" class="icon" data-i18n-aria="settings">
+        <!-- gear (Feather "settings", MIT) -->
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
       </button>
     </header>
 
     <div id="settings" hidden>
-      <label><input type="checkbox" id="opt-romanize" /> Romanization</label>
-      <label><input type="checkbox" id="opt-big-roman" /> Big romanization</label>
-      <label><input type="checkbox" id="opt-inexact" /> Show lyrics even if inexact</label>
+      <label><input type="checkbox" id="opt-romanize" /> <span data-i18n="romanization"></span></label>
+      <label><input type="checkbox" id="opt-big-roman" /> <span data-i18n="bigRomanization"></span></label>
+      <label><input type="checkbox" id="opt-inexact" /> <span data-i18n="showInexact"></span></label>
       <div class="offset">
-        Text size
-        <button data-font="-0.1" aria-label="Smaller text">A−</button>
+        <span data-i18n="textSize"></span>
+        <button data-font="-0.1" data-i18n-aria="smallerText">A−</button>
         <span id="font-value">100%</span>
-        <button data-font="0.1" aria-label="Larger text">A+</button>
+        <button data-font="0.1" data-i18n-aria="largerText">A+</button>
       </div>
       <div class="offset">
-        Offset
+        <span data-i18n="offset"></span>
         <button data-offset="-250">−0.25s</button>
         <span id="offset-value">0.00s</span>
         <button data-offset="250">+0.25s</button>
       </div>
-      <button id="credits-btn" class="link">Credits</button>
+      <label class="offset">
+        <span data-i18n="language"></span>
+        <select id="opt-lang">
+          <option value="auto" data-i18n="languageAuto"></option>
+          <option value="en">English</option>
+          <option value="es-MX">Español (México)</option>
+        </select>
+      </label>
+      <button id="credits-btn" class="link" data-i18n="credits"></button>
     </div>
 
     <main id="lyrics"></main>
@@ -49,14 +61,14 @@
         <span id="dur">0:00</span>
       </div>
       <div class="buttons">
-        <button id="prev" class="icon big" aria-label="Previous">
+        <button id="prev" class="icon big" data-i18n-aria="previous">
           <svg viewBox="0 0 24 24"><path class="fill" d="M7 5h2v14H7zM20 5v14L10 12z" /></svg>
         </button>
-        <button id="playpause" class="icon huge" aria-label="Play">
+        <button id="playpause" class="icon huge" data-i18n-aria="playPause">
           <svg viewBox="0 0 24 24" id="icon-play"><path class="fill" d="M8 5v14l11-7z" /></svg>
           <svg viewBox="0 0 24 24" id="icon-pause" hidden><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
         </button>
-        <button id="next" class="icon big" aria-label="Next">
+        <button id="next" class="icon big" data-i18n-aria="next">
           <svg viewBox="0 0 24 24"><path class="fill" d="M15 5h2v14h-2zM4 5v14l10-7z" /></svg>
         </button>
       </div>
@@ -65,56 +77,83 @@
     <div id="picker" class="overlay" hidden>
       <div class="sheet">
         <div class="sheet-head">
-          <b>Choose lyrics</b>
-          <button id="picker-close" class="icon" aria-label="Close">
+          <b data-i18n="chooseLyrics"></b>
+          <button id="picker-close" class="icon" data-i18n-aria="close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
         <form id="picker-search">
-          <input type="search" id="picker-query" placeholder="Search LRCLib" enterkeyhint="search" />
-          <button type="submit">Search</button>
+          <input type="search" id="picker-query" data-i18n-placeholder="searchPlaceholder" enterkeyhint="search" />
+          <button type="submit" data-i18n="search"></button>
         </form>
         <div id="picker-status"></div>
         <div id="picker-list"></div>
       </div>
     </div>
 
-    <div id="credits" class="overlay" hidden>
+    <div id="share" class="overlay" hidden>
       <div class="sheet">
         <div class="sheet-head">
-          <b>Credits</b>
-          <button id="credits-close" class="icon" aria-label="Close">
+          <b data-i18n="shareTitle"></b>
+          <button id="share-close" class="icon" data-i18n-aria="close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        <div class="credits-body">
-          <p>Thank you to the projects that made this app possible:</p>
-          <div class="credit">
-            <a href="https://github.com/pear-devs/pear-desktop">Pear Desktop</a>
-            <span>The LRCLib provider, the LRC and lyricsfile parsers, language detection and every
-              romanization in this app come from its synced-lyrics plugin. MIT License,
-              © th-ch and contributors.</span>
-          </div>
-          <div class="credit">
-            <a href="https://github.com/tranxuanthang/lrcget">LRCGET</a>
-            <span>The official LRCLIB client, and home of the lyricsfile format with word-level
-              timing that this app reads.</span>
-          </div>
-          <div class="credit">
-            <a href="https://lrclib.net">LRCLIB</a>
-            <span>The free, open lyrics database every lyric here comes from. Thanks to everyone
-              who contributes lyrics to it.</span>
-          </div>
-          <p class="small">Also built with kuromoji, kuroshiro, es-hangul, hanja, pinyin-pro,
-            chinese-conv, Sanscript, romanize-thai and MediaPipe.</p>
+        <div class="small" data-i18n="shareFormat"></div>
+        <div id="share-options">
+          <button class="cand" data-format="original-then-roman">
+            <span class="t" data-i18n="shareOriginalThenRoman"></span>
+            <span class="m" data-i18n="shareOriginalThenRomanHint"></span>
+          </button>
+          <button class="cand" data-format="interleaved">
+            <span class="t" data-i18n="shareInterleaved"></span>
+            <span class="m" data-i18n="shareInterleavedHint"></span>
+          </button>
+          <button class="cand" data-format="original">
+            <span class="t" data-i18n="shareOriginalOnly"></span>
+            <span class="m" data-i18n="shareOriginalOnlyHint"></span>
+          </button>
+          <button class="cand" data-format="roman">
+            <span class="t" data-i18n="shareRomanOnly"></span>
+            <span class="m" data-i18n="shareRomanOnlyHint"></span>
+          </button>
         </div>
       </div>
     </div>
 
+    <div id="credits" class="overlay" hidden>
+      <div class="sheet">
+        <div class="sheet-head">
+          <b data-i18n="credits"></b>
+          <button id="credits-close" class="icon" data-i18n-aria="close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="credits-body">
+          <p data-i18n="creditsIntro"></p>
+          <div class="credit">
+            <a href="https://github.com/pear-devs/pear-desktop">Pear Desktop</a>
+            <span data-i18n="creditsPear"></span>
+          </div>
+          <div class="credit">
+            <a href="https://github.com/tranxuanthang/lrcget">LRCGET</a>
+            <span data-i18n="creditsLrcget"></span>
+          </div>
+          <div class="credit">
+            <a href="https://lrclib.net">LRCLIB</a>
+            <span data-i18n="creditsLrclib"></span>
+          </div>
+          <p class="small" data-i18n="creditsLibs"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" hidden></div>
+
     <div id="permission" hidden>
-      <p>To follow what YouTube Music is playing, allow <b>notification access</b> for Lyrics Viewer.</p>
-      <p class="small">It is only used to read the media session (title, artist and position) and send play/pause/skip. No notifications are read or stored.</p>
-      <button id="grant">Open settings</button>
+      <p data-i18n="permissionTitle"></p>
+      <p class="small" data-i18n="permissionDetail"></p>
+      <button id="grant" data-i18n="openSettings"></button>
     </div>
 
     <script type="module" src="./src/main.ts"></script>

@@ -131,6 +131,16 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun skipPrevious() = runOnUiThread { watcher.controls?.skipToPrevious() }
 
+        /** Android share sheet: WhatsApp, Telegram, Messages, etc. */
+        @JavascriptInterface
+        fun share(text: String, chooserTitle: String) = runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(send, chooserTitle))
+        }
+
         @JavascriptInterface
         fun openPermissionSettings() = runOnUiThread {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
