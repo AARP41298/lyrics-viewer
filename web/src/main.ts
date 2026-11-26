@@ -20,7 +20,7 @@ import { resolveLang, setLang, t, type LangSetting } from './i18n';
 import { buildShareText, type ShareFormat, type ShareLine } from './share';
 import { getTrack, putTrack, trackKey, type StoredTrack } from './store';
 
-import type { LineLyrics, LyricResult, SearchSongInfo } from './lyrics/types';
+import type { LineLyrics, LineLyricsWord, LyricResult, SearchSongInfo } from './lyrics/types';
 
 // ---------- native bridge ----------
 
@@ -150,6 +150,8 @@ let stored: StoredTrack | undefined;
 let trackToken = 0;
 let lines: LineLyrics[] = [];
 let lineEls: HTMLElement[] = [];
+/** Per line: every word span (original and romanized) with the time it is sung. */
+let lineWords: { el: HTMLElement; t: number }[][] = [];
 let currentIndex = -1;
 let userScrollUntil = 0;
 let seeking = false;
@@ -195,6 +197,7 @@ const showMessage = (
 ) => {
   lines = [];
   lineEls = [];
+  lineWords = [];
   currentIndex = -1;
   shownResult = null;
   lyricsEl.className = '';
@@ -210,13 +213,66 @@ const showMessage = (
   lyricsEl.scrollTop = 0;
 };
 
-const addRomanization = async (el: HTMLElement, text: string, token: number) => {
+/**
+ * When each space-separated part of a romanized line is sung. Parts map one to
+ * one onto the timed words when the counts match (Korean, spaced languages);
+ * otherwise each part takes the time of the original word at the same relative
+ * position in the line (Japanese, Chinese, where word chunks don't line up).
+ */
+const romanWordTimes = (roman: string, words: LineLyricsWord[]): { text: string; t: number }[] => {
+  const parts = roman.split(/\s+/).filter(Boolean);
+  const spoken = words.filter((w) => w.word.trim());
+  if (parts.length === spoken.length) return parts.map((text, i) => ({ text, t: spoken[i].timeInMs }));
+
+  const starts: number[] = [];
+  let srcLen = 0;
+  for (const w of words) {
+    starts.push(srcLen);
+    srcLen += w.word.length;
+  }
+  let from = 0;
+  return parts.map((text) => {
+    const at = roman.indexOf(text, from);
+    from = at + text.length;
+    const ch = (at / Math.max(roman.length, 1)) * srcLen;
+    let i = 0;
+    while (i + 1 < starts.length && starts[i + 1] <= ch) i++;
+    return { text, t: words[i].timeInMs };
+  });
+};
+
+/**
+ * Fills el with one span per word. With addSpaces, words that don't already
+ * end in a space are joined with one (lyricsfile words often carry their own).
+ */
+const appendWords = (
+  el: HTMLElement,
+  words: { text: string; t: number }[],
+  sink: { el: HTMLElement; t: number }[],
+  addSpaces: boolean,
+) => {
+  words.forEach((w, i) => {
+    if (addSpaces && i && !/\s$/.test(words[i - 1].text)) el.append(' ');
+    const span = Object.assign(document.createElement('span'), { className: 'word', textContent: w.text });
+    el.append(span);
+    sink.push({ el: span, t: w.t });
+  });
+};
+
+const addRomanization = async (
+  el: HTMLElement,
+  text: string,
+  token: number,
+  timed?: { words: LineLyricsWord[]; sink: { el: HTMLElement; t: number }[] },
+) => {
   if (!settings.romanization || !text.trim()) return;
   try {
     const roman = await romanizeCached(text);
     if (token !== trackToken) return;
     if (simplifyUnicode(roman) === simplifyUnicode(text)) return;
-    el.querySelector('.roman')!.textContent = roman;
+    const romanEl = el.querySelector<HTMLElement>('.roman')!;
+    if (timed) appendWords(romanEl, romanWordTimes(roman, timed.words), timed.sink, true);
+    else romanEl.textContent = roman;
     el.classList.add('has-roman');
   } catch (e) {
     console.warn('romanization failed', e);
@@ -240,20 +296,27 @@ const renderLyrics = (result: LyricResult, token: number) => {
   if (result.lines?.length) {
     lyricsEl.className = 'synced';
     lines = result.lines;
-    lineEls = lines.map((line) => {
+    lineWords = lines.map(() => []);
+    lineEls = lines.map((line, idx) => {
       const { el, textEl } = lineElement();
       if (!line.text.trim()) el.classList.add('empty');
+      const sink = lineWords[idx];
       if (line.words?.length) {
-        line.words.forEach((w, i) => {
-          if (i) textEl.append(' ');
-          textEl.append(Object.assign(document.createElement('span'), { className: 'word', textContent: w.word }));
-        });
+        // Same rule as the desktop plugin: only add spaces when the words
+        // joined as-is don't already spell out the line.
+        const joined = line.words.map((w) => w.word).join('');
+        appendWords(
+          textEl,
+          line.words.map((w) => ({ text: w.word, t: w.timeInMs })),
+          sink,
+          joined.trim() !== line.text.trim(),
+        );
       } else {
         textEl.textContent = line.text;
       }
       el.addEventListener('click', () => seekTo(line.timeInMs - settings.offsetMs));
       lyricsEl.append(el);
-      void addRomanization(el, line.text, token);
+      void addRomanization(el, line.text, token, line.words?.length ? { words: line.words, sink } : undefined);
       return el;
     });
     return;
@@ -263,6 +326,7 @@ const renderLyrics = (result: LyricResult, token: number) => {
   lyricsEl.className = 'plain';
   lines = [];
   lineEls = [];
+  lineWords = [];
   for (const text of (result.lyrics ?? '').split('\n')) {
     const { el, textEl } = lineElement();
     textEl.textContent = text || ' ';
@@ -320,11 +384,7 @@ const tick = () => {
     }
     followCurrent(jumped);
 
-    const line = lines[idx];
-    if (line?.words?.length) {
-      const spans = lineEls[idx].querySelectorAll('.word');
-      line.words.forEach((w, i) => spans[i]?.classList.toggle('sung', w.timeInMs <= t));
-    }
+    for (const w of lineWords[idx] ?? []) w.el.classList.toggle('sung', w.t <= t);
   }
   updateControls();
   requestAnimationFrame(tick);
