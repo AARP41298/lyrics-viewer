@@ -7,7 +7,13 @@ import {
   toLyricResult,
   type LrclibItem,
 } from './lyrics/lrclib';
-import { canonicalize, romanize, simplifyUnicode } from './lyrics/romanize';
+import {
+  canonicalize,
+  romanize,
+  setKoreanRomanizer,
+  simplifyUnicode,
+  type KoreanRomanizer,
+} from './lyrics/romanize';
 import { resolveLang, setLang, t, type LangSetting } from './i18n';
 import { buildShareText, type ShareFormat, type ShareLine } from './share';
 import { getTrack, putTrack, trackKey, type StoredTrack } from './store';
@@ -56,6 +62,7 @@ const settings = {
   romanAsMain: false,
   /** original line size relative to the main line, used when romanAsMain */
   originalScale: 0.7,
+  koreanRomanizer: 'laotouzi' as KoreanRomanizer,
   showLyricsEvenIfInexact: true,
   offsetMs: 0,
   fontScale: 1,
@@ -101,6 +108,7 @@ const creditsEl = $('credits');
 const shareEl = $('share');
 const toastEl = $('toast');
 const optLang = $<HTMLSelectElement>('opt-lang');
+const optKoRoman = $<HTMLSelectElement>('opt-ko-roman');
 const posEl = $('pos');
 const durEl = $('dur');
 const seekEl = $<HTMLInputElement>('seek');
@@ -609,6 +617,7 @@ const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
   optLang.value = settings.lang;
+  optKoRoman.value = settings.koreanRomanizer;
   offsetValue.textContent = `${settings.offsetMs >= 0 ? '+' : ''}${(settings.offsetMs / 1000).toFixed(2)}s`;
   fontValue.textContent = `${Math.round(settings.fontScale * 100)}%`;
   const root = document.documentElement.style;
@@ -650,6 +659,13 @@ settingsEl.querySelectorAll<HTMLButtonElement>('[data-font]').forEach((b) =>
     applySettingsUi();
   }),
 );
+optKoRoman.addEventListener('change', () => {
+  settings.koreanRomanizer = optKoRoman.value as KoreanRomanizer;
+  saveSettings();
+  setKoreanRomanizer(settings.koreanRomanizer);
+  romanCache.clear();
+  if (track) void loadLyrics(track);
+});
 optLang.addEventListener('change', () => {
   settings.lang = optLang.value as LangSetting;
   saveSettings();
@@ -697,6 +713,7 @@ for (const ev of ['touchstart', 'wheel'] as const) {
 }
 
 setLang(resolveLang(settings.lang));
+setKoreanRomanizer(settings.koreanRomanizer);
 applySettingsUi();
 // The title is set from code (not data-i18n) so a language switch never overwrites a song title.
 titleEl.textContent = t('nothingPlaying');

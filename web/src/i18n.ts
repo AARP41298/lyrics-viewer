@@ -24,6 +24,9 @@ const en = {
   largerText: 'Larger text',
   offset: 'Offset',
   language: 'Language',
+  koreanRomanizer: 'Korean romanization',
+  koLaotouzi: 'laotouzi (as sung)',
+  koEsHangul: 'es-hangul (Revised)',
   languageAuto: 'Device language',
   credits: 'Credits',
   // picker
@@ -38,6 +41,8 @@ const en = {
   creditsIntro: 'Thank you to the projects that made this app possible:',
   creditsPear:
     'The LRCLib provider, the LRC and lyricsfile parsers, language detection and every romanization in this app come from its synced-lyrics plugin. MIT License, © th-ch and contributors.',
+  creditsLaotouzi:
+    'Korean romanization (McCune-Reischauer with sound changes), a cleaned-up rewrite of the laotouzi.de converter.',
   creditsLrcget: 'The official LRCLIB client, and home of the lyricsfile format with word-level timing that this app reads.',
   creditsLrclib: 'The free, open lyrics database every lyric here comes from. Thanks to everyone who contributes lyrics to it.',
   creditsLibs:
@@ -104,6 +109,9 @@ const esMX: Record<I18nKey, string> = {
   largerText: 'Texto más grande',
   offset: 'Desfase',
   language: 'Idioma',
+  koreanRomanizer: 'Romanización del coreano',
+  koLaotouzi: 'laotouzi (como se canta)',
+  koEsHangul: 'es-hangul (Revisada)',
   languageAuto: 'Idioma del dispositivo',
   credits: 'Créditos',
   searchPlaceholder: 'Buscar en LRCLib',
@@ -116,6 +124,8 @@ const esMX: Record<I18nKey, string> = {
   creditsIntro: 'Gracias a los proyectos que hicieron posible esta app:',
   creditsPear:
     'El proveedor de LRCLib, los lectores de LRC y lyricsfile, la detección de idioma y todas las romanizaciones de esta app vienen de su plugin synced-lyrics. Licencia MIT, © th-ch y colaboradores.',
+  creditsLaotouzi:
+    'Romanización del coreano (McCune-Reischauer con cambios fonéticos), una reescritura del convertidor de laotouzi.de.',
   creditsLrcget:
     'El cliente oficial de LRCLIB y origen del formato lyricsfile con tiempos por palabra que esta app lee.',
   creditsLrclib:

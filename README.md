@@ -24,6 +24,9 @@ YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJa
   `WebViewAssetLoader`.
   - `src/lyrics/parsers/*` and `language-detector.ts`: copied unchanged from the desktop plugin.
   - `lrclib.ts` and `romanize.ts`: ports of `providers/LRCLib.ts` and `renderer/utils.tsx`.
+    Korean uses the [laotouzi romanizer](https://github.com/AARP41298/laotouzi2) by default
+    (McCune-Reischauer, as sung), with Pear's es-hangul (Revised Romanization) selectable in ⚙.
+    It's a git dependency pinned to a commit; bump the hash in `web/package.json` to update it.
 
 ### Using it
 
@@ -40,7 +43,7 @@ YouTube Music ──MediaSession──▶ MediaWatcher (Kotlin) ──evaluateJa
   intercalated, only original, or only romanized. The text ends with
   "Shared by Lyrics Viewer (Created by AARP Music)".
 - **⚙ menu:** romanization, romanized lyrics as main lyrics, inexact matching, main font size,
-  romanized (or original) size, timing offset,
+  romanized (or original) size, timing offset, Korean romanization engine,
   language (device / English / Español (México)), credits.
 
 ## Build
@@ -82,6 +85,7 @@ to fake a playing track.
 - [Pear Desktop](https://github.com/pear-devs/pear-desktop) (MIT, © th-ch and contributors):
   the LRCLib provider, parsers, language detection and romanization are ported from its
   synced-lyrics plugin.
+- [laotouzi Hangul romanizer](https://github.com/AARP41298/laotouzi2): Korean romanization.
 - [LRCGET](https://github.com/tranxuanthang/lrcget): the official LRCLIB client, and home of
   the lyricsfile format.
 - [LRCLIB](https://lrclib.net): the lyrics database.

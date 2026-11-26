@@ -6,6 +6,7 @@ import { sify, tify } from 'chinese-conv';
 import { romanize as esHangulRomanize } from 'es-hangul';
 import hanja from 'hanja';
 import Kuroshiro from 'kuroshiro';
+import * as laotouzi from 'laotouzi-hangul-romanizer';
 import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import * as lazyVar from 'lazy-var';
 import { pinyin } from 'pinyin-pro';
@@ -162,8 +163,24 @@ const hanjaTranslate = (
   'translate' in hanjaModule ? hanjaModule : hanjaModule.default
 ).translate;
 
-export const romanizeHangul = (line: string) =>
-  esHangulRomanize(hanjaTranslate(line, 'SUBSTITUTION'));
+/**
+ * Korean has two engines (Lyrics Viewer addition):
+ *  - 'laotouzi' (default): McCune-Reischauer with sound changes, romanizes the
+ *    way lyrics are sung (맛있다 -> masitta). github.com/AARP41298/laotouzi2
+ *  - 'es-hangul': Revised Romanization, what Pear Desktop uses.
+ */
+export type KoreanRomanizer = 'laotouzi' | 'es-hangul';
+let koreanRomanizer: KoreanRomanizer = 'laotouzi';
+export const setKoreanRomanizer = (r: KoreanRomanizer) => {
+  koreanRomanizer = r;
+};
+
+export const romanizeHangul = (line: string) => {
+  const hangul = hanjaTranslate(line, 'SUBSTITUTION');
+  return koreanRomanizer === 'laotouzi'
+    ? laotouzi.romanize(hangul)
+    : esHangulRomanize(hangul);
+};
 
 export const romanizeChinese = (line: string) => {
   return line.replaceAll(/[\u4E00-\u9FFF]+/g, (match) => {

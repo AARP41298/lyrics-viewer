@@ -234,7 +234,10 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
 
 #share-options { display: flex; flex-direction: column; gap: 6px; }
 .sheet > .small { color: var(--mid); font-size: 0.9rem; }
-#opt-lang {
+#settings select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
   background: rgba(255, 255, 255, 0.1);
   color: var(--fg);
   border: 0;
