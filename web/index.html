@@ -17,7 +17,7 @@
         <span class="update-dot" hidden></span>
         <svg viewBox="0 0 24 24"><circle class="fill" cx="12" cy="5" r="2" /><circle class="fill" cx="12" cy="12" r="2" /><circle class="fill" cx="12" cy="19" r="2" /></svg>
       </button>
-      <div id="menu" role="menu" hidden>
+      <div id="menu" class="menu" role="menu" hidden>
         <button id="share-btn" role="menuitem"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg><span data-i18n="share"></span></button>
         <button id="source-btn" role="menuitem">
           <!-- "A" between a left and a right arrow -->
@@ -154,9 +154,17 @@
             <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
           </button>
           <div id="library-title" class="sheet-title"></div>
+          <button id="library-menu-btn" class="icon" data-i18n-aria="menu" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24"><circle class="fill" cx="12" cy="5" r="2" /><circle class="fill" cx="12" cy="12" r="2" /><circle class="fill" cx="12" cy="19" r="2" /></svg>
+          </button>
           <button id="library-close" class="icon" data-i18n-aria="close">
             <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
+        </div>
+        <div id="library-menu" class="menu" role="menu" hidden>
+          <button id="library-share" role="menuitem" hidden><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg><span data-i18n="share"></span></button>
+          <button id="library-export" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg><span data-i18n="exportLibrary"></span></button>
+          <button id="library-import" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg><span data-i18n="importLibrary"></span></button>
         </div>
         <input type="search" id="library-query" data-i18n-placeholder="filterSaved" />
         <div id="library-status"></div>

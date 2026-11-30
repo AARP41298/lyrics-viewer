@@ -18,11 +18,18 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var watcher: MediaWatcher
     private var pageReady = false
+
+    /** Backup text waiting for the "save as" picker to return a location. */
+    private var pendingExport: String? = null
+
+    /** Text of the picked backup, handed to the page once via takeImport(). */
+    @Volatile private var importedText: String? = null
 
     // Served from a real https origin so fetch() to lrclib.net works like on desktop.
     private val assetLoader by lazy {
@@ -106,6 +113,39 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data.takeIf { resultCode == RESULT_OK }
+        when (requestCode) {
+            REQ_EXPORT -> {
+                val text = pendingExport
+                pendingExport = null
+                if (uri == null || text == null) return send("onExportDone", fileResult(false, cancelled = true))
+                thread {
+                    val ok = runCatching {
+                        contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    }.isSuccess
+                    runOnUiThread { send("onExportDone", fileResult(ok)) }
+                }
+            }
+            REQ_IMPORT -> {
+                if (uri == null) return send("onImportReady", fileResult(false, cancelled = true))
+                thread {
+                    val text = runCatching {
+                        contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull()
+                    importedText = text
+                    runOnUiThread { send("onImportReady", fileResult(text != null)) }
+                }
+            }
+        }
+    }
+
+    private fun fileResult(ok: Boolean, cancelled: Boolean = false) =
+        JSONObject().put("ok", ok).put("cancelled", cancelled).toString()
+
     private fun send(fn: String, json: String) {
         if (!pageReady) return
         webView.evaluateJavascript("window.__native&&window.__native.$fn($json)", null)
@@ -145,6 +185,37 @@ class MainActivity : Activity() {
             startActivity(Intent.createChooser(send, chooserTitle))
         }
 
+        /** System "save as" picker, so the backup can go to Drive, Downloads, etc. */
+        @JavascriptInterface
+        fun exportFile(text: String, fileName: String) = runOnUiThread {
+            pendingExport = text
+            val pick = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQ_EXPORT)
+        }
+
+        @JavascriptInterface
+        fun importFile() = runOnUiThread {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                // Some providers (Drive, WhatsApp) don't label .json files as JSON.
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("application/json", "text/plain", "application/octet-stream"),
+                )
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQ_IMPORT)
+        }
+
+        @JavascriptInterface
+        fun takeImport(): String? = importedText.also { importedText = null }
+
         @JavascriptInterface
         fun appVersion(): String =
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
@@ -158,5 +229,10 @@ class MainActivity : Activity() {
         fun openPermissionSettings() = runOnUiThread {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+    }
+
+    private companion object {
+        const val REQ_EXPORT = 1
+        const val REQ_IMPORT = 2
     }
 }

@@ -370,7 +370,7 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
 
 /* Header menu (three dots) */
 #header { position: relative; }
-#menu {
+.menu {
   position: absolute;
   top: calc(100% - 6px);
   right: 12px;
@@ -383,8 +383,9 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
   flex-direction: column;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
 }
-#menu[hidden] { display: none; }
-#menu button {
+.menu[hidden] { display: none; }
+.menu button[hidden] { display: none; }
+.menu button {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -393,9 +394,11 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
   padding: 12px 14px;
   text-align: left;
 }
-#menu svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu svg { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Saved lyrics library */
+#library .sheet { position: relative; }
+#library-menu { top: 52px; right: 16px; }
 .sheet-head { gap: 8px; }
 .sheet-title { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #library-query {

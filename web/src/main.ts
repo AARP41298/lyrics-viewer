@@ -20,7 +20,16 @@ import {
 import { FONT_SAMPLE, LYRICS_FONTS, type LyricsFont } from './fonts';
 import { resolveLang, setLang, t, type LangSetting } from './i18n';
 import { buildShareText, type ShareFormat, type ShareLine } from './share';
-import { getTrack, listTracks, putTrack, trackKey, type StoredTrack } from './store';
+import {
+  BackupError,
+  exportLibrary,
+  getTrack,
+  importLibrary,
+  listTracks,
+  putTrack,
+  trackKey,
+  type StoredTrack,
+} from './store';
 import { checkForUpdate } from './update';
 
 import type { LineLyrics, LineLyricsWord, LyricResult, SearchSongInfo } from './lyrics/types';
@@ -51,11 +60,19 @@ declare global {
       appVersion?(): string;
       /** Android system toast (bottom of the screen). */
       toast?(text: string): void;
+      /** Opens the system "save as" picker; the result comes back via onExportDone. */
+      exportFile?(text: string, fileName: string): void;
+      /** Opens the system file picker; the result comes back via onImportReady. */
+      importFile?(): void;
+      /** The text of the file picked for import (once). */
+      takeImport?(): string | null;
     };
     __native: {
       onTrack(t: Track | null): void;
       onPlayback(p: Playback): void;
       onPermission(p: { granted: boolean }): void;
+      onExportDone(r: { ok: boolean; cancelled?: boolean }): void;
+      onImportReady(r: { ok: boolean; cancelled?: boolean }): void;
     };
   }
 }
@@ -677,8 +694,11 @@ const libraryQuery = $<HTMLInputElement>('library-query');
 const libraryTitle = $('library-title');
 const libraryBack = $('library-back');
 let savedTracks: StoredTrack[] = [];
+/** The saved song open in the library, or null while the list shows. */
+let libraryOpenTrack: StoredTrack | null = null;
 
 const showLibraryList = () => {
+  libraryOpenTrack = null;
   libraryTitle.textContent = t('savedLyrics');
   libraryBack.hidden = true;
   libraryView.hidden = true;
@@ -710,6 +730,7 @@ const showLibraryList = () => {
 
 /** Read-only view of a saved song's chosen lyrics, with romanization. */
 const showLibraryTrack = (s: StoredTrack) => {
+  libraryOpenTrack = s;
   libraryTitle.textContent = s.title;
   libraryBack.hidden = false;
   libraryList.hidden = true;
@@ -742,10 +763,13 @@ const showLibraryTrack = (s: StoredTrack) => {
   }
 };
 
-$('library-btn').addEventListener('click', async () => {
-  libraryQuery.value = '';
+const reloadLibrary = async () => {
   savedTracks = (await listTracks()).sort((a, b) => b.fetchedAt - a.fetchedAt);
   showLibraryList();
+};
+$('library-btn').addEventListener('click', async () => {
+  libraryQuery.value = '';
+  await reloadLibrary();
   libraryEl.hidden = false;
 });
 libraryQuery.addEventListener('input', showLibraryList);
@@ -753,6 +777,80 @@ libraryBack.addEventListener('click', showLibraryList);
 $('library-close').addEventListener('click', () => (libraryEl.hidden = true));
 libraryEl.addEventListener('click', (e) => {
   if (e.target === libraryEl) libraryEl.hidden = true;
+});
+
+// ---------- library backup (export / import) ----------
+// The library lives in this WebView's IndexedDB, which is lost with the phone.
+// A JSON backup through the system file picker can go to Drive, Downloads, etc.
+
+const libraryMenu = $('library-menu');
+const setLibraryMenu = (open: boolean) => {
+  // The list offers backup; an open song offers sharing that song.
+  const viewing = !!libraryOpenTrack;
+  $('library-share').hidden = !viewing;
+  $('library-export').hidden = viewing;
+  $('library-import').hidden = viewing;
+  libraryMenu.hidden = !open;
+  $('library-menu-btn').setAttribute('aria-expanded', String(open));
+};
+$('library-menu-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setLibraryMenu(libraryMenu.hidden);
+});
+document.addEventListener('click', () => setLibraryMenu(false));
+
+$('library-share').addEventListener('click', () => {
+  const s = libraryOpenTrack;
+  const item = s?.candidates.find((c) => c.id === s.selectedId);
+  if (!s || !item) return toast(t('nothingToShare'));
+  void shareLyrics(toLyricResult(item), s.title, s.artist, () => libraryOpenTrack === s && !libraryEl.hidden);
+});
+
+let exportCount = 0;
+$('library-export').addEventListener('click', async () => {
+  const { json, count } = await exportLibrary();
+  if (!count) return toast(t('exportEmpty'));
+  exportCount = count;
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const fileName = `lyrics-viewer-backup-${day}.json`;
+  if (window.AndroidBridge?.exportFile) {
+    window.AndroidBridge.exportFile(json, fileName);
+  } else {
+    // Plain browser (dev): download it.
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(new Blob([json], { type: 'application/json' })),
+      download: fileName,
+    });
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(t('exportDone', { n: count }));
+  }
+});
+
+const runImport = async (text: string | null) => {
+  if (text == null) return toast(t('importFailed'));
+  try {
+    const { added, updated } = await importLibrary(text);
+    toast(added || updated ? t('importDone', { added, updated }) : t('importNothing'));
+    await reloadLibrary();
+    // The song playing now may have just gained (or changed) lyrics.
+    if (track?.title && (added || updated)) {
+      const now = await getTrack(trackKey(track.title, track.artist));
+      if (now && (now.selectedId !== stored?.selectedId || now.fetchedAt !== stored?.fetchedAt)) void loadLyrics(track);
+    }
+  } catch (e) {
+    toast(t(e instanceof BackupError ? 'importInvalid' : 'importFailed'));
+  }
+};
+$('library-import').addEventListener('click', () => {
+  if (window.AndroidBridge?.importFile) return window.AndroidBridge.importFile();
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'application/json,.json' });
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (file) await runImport(await file.text().catch(() => null));
+  });
+  input.click();
 });
 
 // ---------- media controls ----------
@@ -793,25 +891,25 @@ const toast = (text: string) => {
   toastTimer = window.setTimeout(() => (toastEl.hidden = true), 2500);
 };
 
-let pendingShare: ShareLine[] | null = null;
+type PendingShare = { title: string; artist: string; lines: ShareLine[] };
+let pendingShare: PendingShare | null = null;
 
-const sendShare = (shareLines: ShareLine[], format: ShareFormat | null) => {
-  const text = buildShareText({
-    title: track?.title ?? shownResult?.title ?? '',
-    artist: track?.artist ?? shownResult?.artists.join(', ') ?? '',
-    lines: shareLines,
-    format,
-    footer: t('sharedBy'),
-  });
+const sendShare = (p: PendingShare, format: ShareFormat | null) => {
+  const text = buildShareText({ title: p.title, artist: p.artist, lines: p.lines, format, footer: t('sharedBy') });
   window.AndroidBridge?.share(text, t('shareTitle'));
 };
 
-$('share-btn').addEventListener('click', async () => {
-  const result = shownResult;
-  if (!result) {
-    toast(t('nothingToShare'));
-    return;
-  }
+/**
+ * Share any lyrics: the song on screen or one from the library.
+ * `stillWanted` lets the caller drop the share if the user moved on while
+ * the romanization was being prepared.
+ */
+const shareLyrics = async (
+  result: LyricResult,
+  title: string,
+  artist: string,
+  stillWanted: () => boolean = () => true,
+) => {
   const texts = result.lines?.length
     ? result.lines.map((l) => l.text)
     : (result.lyrics ?? '').split('\n');
@@ -819,24 +917,39 @@ $('share-btn').addEventListener('click', async () => {
   toast(t('preparing'));
   // Romanize everything (cached from the view when possible), even when the
   // romanization setting is off: the format is chosen per share.
-  const shareLines = await Promise.all(
+  const lines = await Promise.all(
     texts.map(async (text) => ({
       text,
       roman: text.trim() ? await romanizeCached(text).catch(() => text) : '',
     })),
   );
-  if (result !== shownResult) return;
+  if (!stillWanted()) return;
   toastEl.hidden = true;
 
-  const needsRoman = shareLines.some(
+  const share = { title, artist, lines };
+  const needsRoman = lines.some(
     (l) => l.text.trim() && simplifyUnicode(l.roman) !== simplifyUnicode(l.text),
   );
   if (!needsRoman) {
-    sendShare(shareLines, null);
+    sendShare(share, null);
     return;
   }
-  pendingShare = shareLines;
+  pendingShare = share;
   shareEl.hidden = false;
+};
+
+$('share-btn').addEventListener('click', () => {
+  const result = shownResult;
+  if (!result) {
+    toast(t('nothingToShare'));
+    return;
+  }
+  void shareLyrics(
+    result,
+    track?.title ?? result.title ?? '',
+    track?.artist ?? result.artists.join(', ') ?? '',
+    () => result === shownResult,
+  );
 });
 
 shareEl.querySelectorAll<HTMLButtonElement>('[data-format]').forEach((b) =>
@@ -873,6 +986,13 @@ window.__native = {
   },
   onPermission({ granted }) {
     permissionEl.hidden = granted;
+  },
+  onExportDone({ ok, cancelled }) {
+    if (!cancelled) toast(ok ? t('exportDone', { n: exportCount }) : t('exportFailed'));
+  },
+  onImportReady({ ok, cancelled }) {
+    if (cancelled) return;
+    void runImport(ok ? (window.AndroidBridge?.takeImport?.() ?? null) : null);
   },
 };
 
