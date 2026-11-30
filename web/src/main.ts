@@ -91,6 +91,8 @@ const settings = {
   koreanRomanizer: 'laotouzi' as KoreanRomanizer,
   lyricsFont: 'system' as LyricsFont,
   showLyricsEvenIfInexact: true,
+  /** three dots before a synced line that fade one per second until it starts */
+  countdownDots: true,
   /** picker order */
   pickerSort: 'best' as SortMode,
   /** picker: word-synced results first */
@@ -143,6 +145,7 @@ const permissionEl = $('permission');
 const settingsEl = $('settings');
 const optRomanize = $<HTMLInputElement>('opt-romanize');
 const optInexact = $<HTMLInputElement>('opt-inexact');
+const optCountdown = $<HTMLInputElement>('opt-countdown');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
 const romanValue = $('roman-value');
@@ -185,6 +188,11 @@ let stored: StoredTrack | undefined;
 let trackToken = 0;
 let lines: LineLyrics[] = [];
 let lineEls: HTMLElement[] = [];
+/** The countdown dots above each synced line. */
+let lineDots: HTMLElement[] = [];
+/** Line whose dots are showing, and how many (3, 2, 1). */
+let countdownIdx = -1;
+let countdownN = 0;
 /** Per line: every word span (original and romanized) with the time it is sung. */
 let lineWords: { el: HTMLElement; t: number }[][] = [];
 let currentIndex = -1;
@@ -239,6 +247,8 @@ const showMessage = (
 ) => {
   lines = [];
   lineEls = [];
+  lineDots = [];
+  countdownIdx = -1;
   lineWords = [];
   currentIndex = -1;
   shownResult = null;
@@ -334,6 +344,8 @@ const renderLyrics = (result: LyricResult, token: number) => {
   shownResult = result;
   lyricsEl.replaceChildren();
   currentIndex = -1;
+  countdownIdx = -1;
+  lineDots = [];
 
   if (result.lines?.length) {
     lyricsEl.className = 'synced';
@@ -360,6 +372,11 @@ const renderLyrics = (result: LyricResult, token: number) => {
       } else {
         textEl.textContent = line.text;
       }
+      const dots = Object.assign(document.createElement('div'), { className: 'dots' });
+      dots.setAttribute('aria-hidden', 'true');
+      dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+      el.prepend(dots);
+      lineDots[idx] = dots;
       el.addEventListener('click', () => seekTo(line.timeInMs - settings.offsetMs));
       lyricsEl.append(el);
       void addRomanization(el, line.text, token, line.words?.length ? { words: line.words, sink } : undefined);
@@ -372,6 +389,7 @@ const renderLyrics = (result: LyricResult, token: number) => {
   lyricsEl.className = 'plain';
   lines = [];
   lineEls = [];
+  lineDots = [];
   lineWords = [];
   const warn = Object.assign(document.createElement('div'), { className: 'unsynced-warning', role: 'status' });
   warn.innerHTML =
@@ -415,6 +433,30 @@ const updateControls = () => {
   }
 };
 
+/**
+ * Three dots above the next line during the 3 s before it starts, one fading
+ * per second, so the singer knows it is coming. Instrumental markers (♪) get
+ * none; the line after them does.
+ */
+const updateCountdown = (idx: number, t: number) => {
+  let target = -1;
+  let n = 0;
+  const next = idx + 1;
+  if (settings.countdownDots && next < lines.length && lines[next].text.trim()) {
+    const left = lines[next].timeInMs - t;
+    if (left > 0 && left <= 3000) {
+      target = next;
+      n = Math.ceil(left / 1000);
+    }
+  }
+  if (target === countdownIdx && n === countdownN) return;
+  // data-n="0" fades the old dots out instead of cutting them.
+  if (countdownIdx !== target) lineDots[countdownIdx]?.setAttribute('data-n', '0');
+  if (target >= 0) lineDots[target]?.setAttribute('data-n', String(n));
+  countdownIdx = target;
+  countdownN = n;
+};
+
 const tick = () => {
   if (lines.length) {
     const t = lyricTimeMs();
@@ -436,6 +478,7 @@ const tick = () => {
       });
     }
     followCurrent(jumped);
+    updateCountdown(idx, t);
 
     for (const w of lineWords[idx] ?? []) w.el.classList.toggle('sung', w.t <= t);
   }
@@ -1090,6 +1133,7 @@ window.__native = {
 const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
+  optCountdown.checked = settings.countdownDots;
   optLang.value = settings.lang;
   optKoRoman.value = settings.koreanRomanizer;
   fontCurrent.textContent = fontLabel(settings.lyricsFont);
@@ -1122,6 +1166,10 @@ optRomanize.addEventListener('change', () => {
 });
 optInexact.addEventListener('change', () => {
   settings.showLyricsEvenIfInexact = optInexact.checked;
+  saveSettings();
+});
+optCountdown.addEventListener('change', () => {
+  settings.countdownDots = optCountdown.checked;
   saveSettings();
 });
 settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>

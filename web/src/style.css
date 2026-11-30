@@ -184,6 +184,15 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
 .line.previous { color: rgba(255, 255, 255, 0.5); }
 .line.current { color: var(--fg); transform: scale(1.04); }
 .line.empty .text::before { content: '♪'; }
+/* Countdown dots: sit just above the line (no layout shift); the last one
+   fades each second. data-n is set by updateCountdown. */
+.line { position: relative; }
+.line .dots { position: absolute; left: 0; top: -15px; display: flex; gap: 6px; pointer-events: none; }
+.line .dots:not([data-n]) { display: none; }
+.line .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--fg); transition: opacity 0.35s, transform 0.35s; }
+.line .dots[data-n='2'] span:nth-child(3),
+.line .dots[data-n='1'] span:nth-child(n + 2),
+.line .dots[data-n='0'] span { opacity: 0; transform: scale(0.3); }
 .line .roman {
   font-size: calc(1em * var(--roman-scale));
   font-weight: 500;
