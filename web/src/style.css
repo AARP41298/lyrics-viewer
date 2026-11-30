@@ -178,11 +178,19 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   font-weight: 700;
   line-height: 1.25;
   color: var(--dim);
-  transition: color 0.25s, transform 0.25s;
+  /* No color transition: the glow-in is driven per frame (--glow / --g) and
+     the un-glow is instant. */
+  transition: transform 0.25s;
   transform-origin: left center;
 }
 .line.previous { color: rgba(255, 255, 255, 0.5); }
 .line.current { color: var(--fg); transform: scale(1.04); }
+/* Upcoming synced lines brighten over the second before they start. */
+#lyrics.synced .line:not(.previous):not(.current) {
+  color: color-mix(in srgb, var(--fg) calc(var(--glow, 0) * 100%), var(--dim));
+}
+/* Past its real end (word-synced lyrics): drop the glow at once. */
+.line.current.ended { color: rgba(255, 255, 255, 0.5); transform: none; transition: none; }
 .line.empty .text::before { content: '♪'; }
 /* Countdown dots above every upcoming synced line (3, or up to 20 after a
    silence), just above it so nothing shifts. The next line counts down:
@@ -220,9 +228,10 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   opacity: 0.85;
 }
 
-.word { transition: color 0.15s; }
-.line.current .word { color: var(--dim); }
-.line.current .word.sung { color: var(--fg); }
+/* Each word glows in over the second before it is sung (--g from 0 to 1). */
+.word { color: color-mix(in srgb, var(--fg) calc(var(--g, 0) * 100%), var(--dim)); }
+.line.previous .word,
+.line.ended .word { color: inherit; }
 
 .plain .line { color: var(--fg); }
 /* Plain lyrics start at the top (no centering spacer above), under the warning. */

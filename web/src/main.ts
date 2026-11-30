@@ -249,6 +249,8 @@ const showMessage = (
   lineEls = [];
   lineDots = [];
   countdownIdx = -1;
+  endedIdx = -1;
+  glowing.clear();
   lineWords = [];
   currentIndex = -1;
   shownResult = null;
@@ -345,6 +347,8 @@ const renderLyrics = (result: LyricResult, token: number) => {
   lyricsEl.replaceChildren();
   currentIndex = -1;
   countdownIdx = -1;
+  endedIdx = -1;
+  glowing.clear();
   lineDots = [];
 
   if (result.lines?.length) {
@@ -469,6 +473,56 @@ const updateCountdown = (idx: number, t: number) => {
   countdownN = n;
 };
 
+/**
+ * A line whose real end has passed (word-synced lyrics carry end times) stops
+ * glowing at once, even before the next line starts. LRC lines have no end of
+ * their own (duration runs to the next line), so for them this never fires.
+ */
+let endedIdx = -1;
+const updateEnded = (idx: number, t: number) => {
+  const line = lines[idx];
+  const ended = !!line && line.duration > 0 && Number.isFinite(line.duration) && t >= line.timeInMs + line.duration;
+  const target = ended ? idx : -1;
+  if (target === endedIdx) return;
+  lineEls[endedIdx]?.classList.remove('ended');
+  lineEls[target]?.classList.add('ended');
+  endedIdx = target;
+};
+
+/**
+ * Lyrics glow in over the second before they are sung, reaching full at their
+ * start time: each word for word-synced lines, the whole next line otherwise.
+ * Only the current and next lines are touched each frame; lines leaving that
+ * window (or skipped by a seek) are reset so they don't stay lit.
+ */
+const GLOW_MS = 1000;
+const glowAt = (start: number, t: number) => Math.min(1, Math.max(0, 1 - (start - t) / GLOW_MS));
+const glowing = new Set<number>();
+/** Writes only when the value changed: most words sit at 0 or 1. */
+const setVar = (el: HTMLElement, name: string, v: number) => {
+  const s = v.toFixed(3);
+  if (el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s);
+};
+const updateGlow = (idx: number, t: number) => {
+  for (const i of glowing) {
+    if (i === idx || i === idx + 1) continue;
+    lineEls[i]?.style.removeProperty('--glow');
+    for (const w of lineWords[i] ?? []) w.el.style.removeProperty('--g');
+    glowing.delete(i);
+  }
+  for (const i of [idx, idx + 1]) {
+    const el = lineEls[i];
+    if (!el) continue;
+    glowing.add(i);
+    const words = lineWords[i];
+    if (words.length) {
+      for (const w of words) setVar(w.el, '--g', glowAt(w.t, t));
+    } else if (i === idx + 1) {
+      setVar(el, '--glow', glowAt(lines[i].timeInMs, t));
+    }
+  }
+};
+
 /** Keeps the first n dots; the rest fade out (last first). */
 const showDots = (dots: HTMLElement, n: number) => {
   Array.from(dots.children).forEach((d, i) => d.classList.toggle('off', i >= n));
@@ -496,8 +550,8 @@ const tick = () => {
     }
     followCurrent(jumped);
     updateCountdown(idx, t);
-
-    for (const w of lineWords[idx] ?? []) w.el.classList.toggle('sung', w.t <= t);
+    updateEnded(idx, t);
+    updateGlow(idx, t);
   }
   updateControls();
   requestAnimationFrame(tick);
