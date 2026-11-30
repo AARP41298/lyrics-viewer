@@ -542,6 +542,26 @@ const badges = (i: LrclibItem) => {
   return out;
 };
 
+/** Read-only lyrics with romanization (library view and picker preview). */
+const appendLyricLines = (container: HTMLElement, item: LrclibItem) => {
+  const result = toLyricResult(item);
+  const texts = result.lines?.length ? result.lines.map((l) => l.text) : (result.lyrics ?? '').split('\n');
+  for (const text of texts) {
+    const el = Object.assign(document.createElement('div'), { className: 'lib-line' });
+    const textEl = Object.assign(document.createElement('div'), { className: 'text', textContent: text || ' ' });
+    const romanEl = Object.assign(document.createElement('div'), { className: 'roman' });
+    el.append(textEl, romanEl);
+    container.append(el);
+    if (settings.romanization && text.trim()) {
+      romanizeCached(text)
+        .then((roman) => {
+          if (simplifyUnicode(roman) !== simplifyUnicode(text)) romanEl.textContent = roman;
+        })
+        .catch(() => {});
+    }
+  }
+};
+
 const renderPicker = () => {
   pickerList.replaceChildren();
   if (!track || !stored) {
@@ -570,19 +590,77 @@ const renderPicker = () => {
     const firstLine = (item.plainLyrics ?? '').split('\n').find((l) => l.trim()) ?? '';
     const p = Object.assign(document.createElement('div'), { className: 'preview', textContent: firstLine });
     btn.append(t, m, b, p);
-    btn.addEventListener('click', () => void choose(item));
+    btn.addEventListener('click', () => openPreview(item, m.textContent ?? ''));
     pickerList.append(btn);
   }
 };
 
-const choose = async (item: LrclibItem) => {
-  if (!stored) return;
-  stored.selectedId = item.id;
-  stored.manual = true;
-  await putTrack(stored);
+/**
+ * Picks `item` for the song saved under `key`. That may no longer be the
+ * song playing (the preview stays open across a song change); then the
+ * choice is only saved, and shows the next time that song plays.
+ */
+const choose = async (item: LrclibItem, key: string) => {
+  const target = stored?.key === key ? stored : await getTrack(key);
+  if (!target) return;
+  target.selectedId = item.id;
+  target.manual = true;
+  await putTrack(target);
+  previewEl.hidden = true;
   pickerEl.hidden = true;
-  showStored(stored, ++trackToken);
+  if (target === stored) showStored(stored, ++trackToken);
 };
+
+// ---------- picker preview ----------
+// A quick read of a result before it replaces the lyrics on the main screen.
+
+const previewEl = $('preview');
+const previewBody = $('preview-body');
+let previewItem: LrclibItem | null = null;
+/** Key of the song the preview was opened for. */
+let previewKey = '';
+
+const openPreview = (item: LrclibItem, meta: string) => {
+  if (!stored) return;
+  previewItem = item;
+  previewKey = stored.key;
+  $('preview-title').textContent = item.trackName;
+  $('preview-meta').textContent = meta;
+  const badgesEl = $('preview-badges');
+  badgesEl.replaceChildren();
+  for (const [cls, label] of badges(item)) {
+    badgesEl.append(Object.assign(document.createElement('span'), { className: `badge ${cls}`, textContent: label }));
+  }
+  previewBody.replaceChildren();
+  previewBody.scrollTop = 0;
+  if (item.instrumental || (!item.plainLyrics && !item.syncedLyrics)) {
+    previewBody.append(
+      Object.assign(document.createElement('div'), {
+        className: 'small',
+        textContent: t(item.instrumental ? 'badgeInstrumental' : 'badgeNone'),
+      }),
+    );
+  } else {
+    appendLyricLines(previewBody, item);
+  }
+  const current = item.id === stored?.selectedId;
+  const use = $<HTMLButtonElement>('preview-use');
+  use.textContent = t(current ? 'usingLyrics' : 'useLyrics');
+  use.disabled = current;
+  previewEl.hidden = false;
+};
+
+$('preview-use').addEventListener('click', () => {
+  if (previewItem) void choose(previewItem, previewKey);
+});
+$('preview-back').addEventListener('click', () => (previewEl.hidden = true));
+$('preview-close').addEventListener('click', () => {
+  previewEl.hidden = true;
+  pickerEl.hidden = true;
+});
+previewEl.addEventListener('click', (e) => {
+  if (e.target === previewEl) previewEl.hidden = true;
+});
 
 function openPicker() {
   pickerStatus.textContent = '';
@@ -745,22 +823,7 @@ const showLibraryTrack = (s: StoredTrack) => {
     libraryView.append(Object.assign(document.createElement('div'), { className: 'small', textContent: t('noLyricsChosen') }));
     return;
   }
-  const result = toLyricResult(item);
-  const texts = result.lines?.length ? result.lines.map((l) => l.text) : (result.lyrics ?? '').split('\n');
-  for (const text of texts) {
-    const el = Object.assign(document.createElement('div'), { className: 'lib-line' });
-    const textEl = Object.assign(document.createElement('div'), { className: 'text', textContent: text || ' ' });
-    const romanEl = Object.assign(document.createElement('div'), { className: 'roman' });
-    el.append(textEl, romanEl);
-    libraryView.append(el);
-    if (settings.romanization && text.trim()) {
-      romanizeCached(text)
-        .then((roman) => {
-          if (simplifyUnicode(roman) !== simplifyUnicode(text)) romanEl.textContent = roman;
-        })
-        .catch(() => {});
-    }
-  }
+  appendLyricLines(libraryView, item);
 };
 
 const reloadLibrary = async () => {
@@ -971,6 +1034,7 @@ window.__native = {
     titleEl.textContent = song?.title || t('nothingPlaying');
     artistEl.textContent = song?.artist ?? '';
     if (!pickerEl.hidden) pickerEl.hidden = true;
+    // The preview stays open: it belongs to the song it was opened for (see choose).
     if (!song || !song.title) {
       trackToken++;
       showMessage(t('playSomething'));

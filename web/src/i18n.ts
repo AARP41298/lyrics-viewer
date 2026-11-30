@@ -104,6 +104,8 @@ const en = {
   badgeSynced: 'synced',
   badgePlain: 'plain',
   badgeNone: 'no lyrics',
+  useLyrics: 'Use these lyrics',
+  usingLyrics: 'Showing these lyrics',
   // share
   shareTitle: 'Share lyrics',
   shareFormat: 'How should the romanization be included?',
@@ -221,6 +223,8 @@ const esMX: Record<I18nKey, string> = {
   badgeSynced: 'sincronizada',
   badgePlain: 'sin sincronizar',
   badgeNone: 'sin letra',
+  useLyrics: 'Usar esta letra',
+  usingLyrics: 'Ya se muestra esta letra',
   shareTitle: 'Compartir letra',
   shareFormat: '¿Cómo quieres incluir la romanización?',
   shareOriginalThenRoman: 'Primero original, luego romanizada',

@@ -434,3 +434,11 @@ button.nav.update { gap: 12px; align-items: center; }
 button.nav.update .update-dot.inline { margin-left: 0; }
 .update-text { flex: 1; display: flex; flex-direction: column; }
 .update-text .small { color: var(--mid); font-size: 0.85rem; }
+
+/* Picker preview: read a result before using it */
+#preview .sheet { height: 85%; }
+#preview-meta { color: var(--mid); font-size: 0.9rem; }
+#preview-badges:empty { display: none; }
+#preview-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; font-family: var(--lyrics-font); padding-bottom: 8px; }
+#preview-use { background: var(--accent); color: #fff; font-weight: 700; padding: 14px; flex-shrink: 0; }
+#preview-use:disabled { background: rgba(255, 255, 255, 0.08); color: var(--mid); }
