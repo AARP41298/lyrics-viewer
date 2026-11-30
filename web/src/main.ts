@@ -583,15 +583,40 @@ const renderPicker = () => {
         info.songDuration ? ` (${delta >= 0 ? '+' : ''}${delta}s)` : ''
       }`,
     });
-    const b = document.createElement('div');
+    // Small badges pinned to the card's top-right corner; a label too long
+    // for one scrolls inside it (see fitBadges).
+    const b = Object.assign(document.createElement('div'), { className: 'corner-tags' });
     for (const [cls, label] of badges(item)) {
-      b.append(Object.assign(document.createElement('span'), { className: `badge ${cls}`, textContent: label }));
+      const badge = Object.assign(document.createElement('span'), { className: `badge fit ${cls}` });
+      badge.append(Object.assign(document.createElement('span'), { textContent: label }));
+      b.append(badge);
     }
-    const firstLine = (item.plainLyrics ?? '').split('\n').find((l) => l.trim()) ?? '';
-    const p = Object.assign(document.createElement('div'), { className: 'preview', textContent: firstLine });
+    // First four lines, enough to tell versions apart. Synced-only results
+    // fall back to their LRC text with the [mm:ss.xx] tags removed.
+    const source = item.plainLyrics || (item.syncedLyrics ?? '').replace(/\[[^\]]*\]|<[^>]*>/g, '');
+    const firstLines = source.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4);
+    const p = Object.assign(document.createElement('div'), { className: 'preview' });
+    for (const line of firstLines) p.append(Object.assign(document.createElement('div'), { textContent: line }));
     btn.append(t, m, b, p);
     btn.addEventListener('click', () => openPreview(item, m.textContent ?? ''));
     pickerList.append(btn);
+  }
+  // Measured on the next frame: the list may still be hidden right now.
+  requestAnimationFrame(() => fitBadges(pickerList));
+};
+
+/** Badges whose label is wider than the badge slide back and forth to show all of it. */
+const fitBadges = (root: HTMLElement) => {
+  for (const badge of root.querySelectorAll<HTMLElement>('.badge.fit')) {
+    const label = badge.firstElementChild as HTMLElement | null;
+    if (!label) continue;
+    const over = label.scrollWidth - badge.clientWidth;
+    badge.classList.toggle('scroll', over > 1);
+    if (over > 1) {
+      badge.style.setProperty('--shift', `-${over}px`);
+      // About 25px per second, so long and short labels read at the same pace.
+      badge.style.setProperty('--dur', `${(2 + over / 25).toFixed(1)}s`);
+    }
   }
 };
 
