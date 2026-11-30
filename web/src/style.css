@@ -419,3 +419,15 @@ button.link { background: none; padding: 4px 0; align-self: flex-start; color: v
 .roman-main .lib-line { display: flex; flex-direction: column-reverse; }
 .roman-main .lib-line:has(.roman:not(:empty)) .roman { color: var(--fg); font-weight: 700; font-size: 1.15rem; }
 .roman-main .lib-line:has(.roman:not(:empty)) .text { color: var(--mid); font-weight: 500; font-size: 1rem; }
+
+/* Update available */
+.update-dot { width: 10px; height: 10px; border-radius: 50%; background: #fbc02d; flex: 0 0 10px; }
+.row > .update-dot:first-child { flex: 0 0 10px; }
+.update-dot[hidden] { display: none; }
+.has-dot { position: relative; }
+.has-dot > .update-dot { position: absolute; top: 1px; right: 1px; box-shadow: 0 0 0 2px var(--bg); }
+.update-dot.inline { margin-left: auto; }
+button.nav.update { gap: 12px; align-items: center; }
+button.nav.update .update-dot.inline { margin-left: 0; }
+.update-text { flex: 1; display: flex; flex-direction: column; }
+.update-text .small { color: var(--mid); font-size: 0.85rem; }

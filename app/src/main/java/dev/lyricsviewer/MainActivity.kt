@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -142,6 +143,15 @@ class MainActivity : Activity() {
                 putExtra(Intent.EXTRA_TEXT, text)
             }
             startActivity(Intent.createChooser(send, chooserTitle))
+        }
+
+        @JavascriptInterface
+        fun appVersion(): String =
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+        @JavascriptInterface
+        fun toast(text: String) = runOnUiThread {
+            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
         }
 
         @JavascriptInterface

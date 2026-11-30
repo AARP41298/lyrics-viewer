@@ -21,6 +21,7 @@ import { FONT_SAMPLE, LYRICS_FONTS, type LyricsFont } from './fonts';
 import { resolveLang, setLang, t, type LangSetting } from './i18n';
 import { buildShareText, type ShareFormat, type ShareLine } from './share';
 import { getTrack, listTracks, putTrack, trackKey, type StoredTrack } from './store';
+import { checkForUpdate } from './update';
 
 import type { LineLyrics, LineLyricsWord, LyricResult, SearchSongInfo } from './lyrics/types';
 
@@ -46,6 +47,10 @@ declare global {
       skipPrevious(): void;
       share(text: string, chooserTitle: string): void;
       openPermissionSettings(): void;
+      /** Installed versionName, e.g. "0.1.0". */
+      appVersion?(): string;
+      /** Android system toast (bottom of the screen). */
+      toast?(text: string): void;
     };
     __native: {
       onTrack(t: Track | null): void;
@@ -1048,5 +1053,25 @@ if (window.AndroidBridge) {
       packageName: 'browser',
     });
     set({ positionMs: Number(q.get('t') ?? 0) * 1000, speed: 1, playing: true });
+  }
+}
+
+// ---------- update check ----------
+
+{
+  const current = window.AndroidBridge?.appVersion?.();
+  if (current) {
+    void checkForUpdate(current).then((update) => {
+      if (!update) return;
+      document.querySelectorAll<HTMLElement>('.update-dot').forEach((d) => (d.hidden = false));
+      const btn = $('update-btn');
+      $('update-version').textContent = t('updateVersion', { v: update.version });
+      btn.hidden = false;
+      // A navigation away from the app's origin opens in the browser (see MainActivity).
+      btn.addEventListener('click', () => (location.href = update.url));
+      const text = t('newVersion');
+      if (window.AndroidBridge?.toast) window.AndroidBridge.toast(text);
+      else toast(text);
+    });
   }
 }
