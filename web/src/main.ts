@@ -591,12 +591,41 @@ const badges = (i: LrclibItem) => {
 };
 
 /** Read-only lyrics with romanization (library view and picker preview). */
+/**
+ * Silences inside a synced song: runs of empty timed lines between the first
+ * and the last sung line. The intro (the parser adds an empty line at 0:00)
+ * and an empty end marker don't count, or every version would have some.
+ */
+const countSilences = (lines: LineLyrics[]) => {
+  const sung = lines.map((l) => !!l.text.trim());
+  const last = sung.lastIndexOf(true);
+  let n = 0;
+  for (let i = sung.indexOf(true) + 1; i < last; i++) if (!sung[i] && sung[i - 1]) n++;
+  return n;
+};
+
+/** " · ♪ 2" for synced results (♪ 0 included, to tell versions apart); "" otherwise. */
+const silenceLabel = (item: LrclibItem) => {
+  if (item.instrumental) return '';
+  try {
+    const lines = toLyricResult(item).lines;
+    return lines?.length ? ` · ♪ ${countSilences(lines)}` : '';
+  } catch {
+    return '';
+  }
+};
+
 const appendLyricLines = (container: HTMLElement, item: LrclibItem) => {
   const result = toLyricResult(item);
-  const texts = result.lines?.length ? result.lines.map((l) => l.text) : (result.lyrics ?? '').split('\n');
+  const timed = !!result.lines?.length;
+  const texts = timed ? result.lines!.map((l) => l.text) : (result.lyrics ?? '').split('\n');
   for (const text of texts) {
     const el = Object.assign(document.createElement('div'), { className: 'lib-line' });
-    const textEl = Object.assign(document.createElement('div'), { className: 'text', textContent: text || ' ' });
+    // An empty timed line is a silence: show ♪ like the main view does.
+    // In plain lyrics an empty line is just a verse break.
+    const silence = timed && !text.trim();
+    if (silence) el.classList.add('silence');
+    const textEl = Object.assign(document.createElement('div'), { className: 'text', textContent: silence ? '♪' : text || ' ' });
     const romanEl = Object.assign(document.createElement('div'), { className: 'roman' });
     el.append(textEl, romanEl);
     container.append(el);
@@ -629,7 +658,7 @@ const renderPicker = () => {
       className: 'm',
       textContent: `${item.artistName}${item.albumName ? ` · ${item.albumName}` : ''} · ${fmt(item.duration * 1000)}${
         info.songDuration ? ` (${delta >= 0 ? '+' : ''}${delta}s)` : ''
-      }`,
+      }${silenceLabel(item)}`,
     });
     // Small badges pinned to the card's top-right corner; a label too long
     // for one scrolls inside it (see fitBadges).
