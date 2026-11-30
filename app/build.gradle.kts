@@ -12,9 +12,17 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "0.4.0"
+        manifestPlaceholders["appLabel"] = "Lyrics Viewer"
     }
 
     buildTypes {
+        // The dev build is its own app, so it installs next to the release one
+        // (signed with a different key) instead of replacing it and its library.
+        debug {
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "Lyrics Viewer Dev"
+        }
         release {
             isMinifyEnabled = false
             // Signed with the debug key so a release build can be sideloaded as-is.

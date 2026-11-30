@@ -62,6 +62,20 @@ On Windows without `JAVA_HOME` set to JDK 17+:
 Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. On first launch,
 tap **Open settings** and enable notification access for Lyrics Viewer.
 
+The debug build is a separate app, **Lyrics Viewer Dev** (`dev.lyricsviewer.dev`), so it
+installs next to a release install without replacing it or its saved library.
+
+### Install the dev build on a phone over Wi-Fi
+
+Turn on **Developer options → Wireless debugging** on the phone (same Wi-Fi as the PC), then:
+
+```powershell
+.\scripts\install-dev.ps1 -Pair   # first time: asks for the pairing address and code
+.\scripts\install-dev.ps1         # afterwards: finds the phone, builds, installs, opens
+```
+
+`-Device ip:port` connects to a specific address; `-SkipBuild` reinstalls the last build.
+
 ### Browser preview
 
 `cd web && npm run dev`, then open
