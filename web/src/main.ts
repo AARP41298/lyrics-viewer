@@ -374,7 +374,12 @@ const renderLyrics = (result: LyricResult, token: number) => {
       }
       const dots = Object.assign(document.createElement('div'), { className: 'dots' });
       dots.setAttribute('aria-hidden', 'true');
-      dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+      // Three dots; after a silence (♪, including the intro) one per second
+      // of it, up to 20, so a long instrumental keeps visibly counting down.
+      const prev = lines[idx - 1];
+      const count =
+        prev && !prev.text.trim() ? Math.min(20, Math.max(3, Math.ceil((line.timeInMs - prev.timeInMs) / 1000))) : 3;
+      for (let i = 0; i < count; i++) dots.append(document.createElement('span'));
       el.prepend(dots);
       lineDots[idx] = dots;
       el.addEventListener('click', () => seekTo(line.timeInMs - settings.offsetMs));
@@ -443,23 +448,30 @@ const updateCountdown = (idx: number, t: number) => {
   let target = -1;
   let n = 0;
   const next = idx + 1;
-  if (settings.countdownDots && next < lines.length && lines[next].text.trim()) {
+  if (settings.countdownDots && next < lines.length && lines[next].text.trim() && lineDots[next]) {
     const start = lines[next].timeInMs;
     const left = start - t;
-    // Before the first line, the countdown window is measured from the song's start.
-    const window = Math.min(3000, start - (idx >= 0 ? lines[idx].timeInMs : 0));
+    const total = lineDots[next].childElementCount; // 3, or up to 20 after a silence
+    // One dot per second; a shorter gap is split evenly so it still starts full.
+    // Before the first line, the gap is measured from the song's start.
+    const window = Math.min(total * 1000, start - (idx >= 0 ? lines[idx].timeInMs : 0));
     if (left > 0 && window > 0) {
       target = next;
-      n = left >= window ? 3 : Math.max(1, Math.ceil(left / (window / 3)));
+      n = left >= window ? total : Math.max(1, Math.ceil(left / (window / total)));
     }
   }
   if (target === countdownIdx && n === countdownN) return;
-  // The old line goes back to the plain rule: ••• while upcoming (e.g. after
-  // seeking back), none once current or sung (which fades them out).
-  if (countdownIdx !== target) lineDots[countdownIdx]?.removeAttribute('data-n');
-  if (target >= 0) lineDots[target]?.setAttribute('data-n', String(n));
+  // The old line goes back to the plain rule: all dots while upcoming (e.g.
+  // after seeking back), none once current or sung (which fades them out).
+  if (countdownIdx !== target && lineDots[countdownIdx]) showDots(lineDots[countdownIdx], Infinity);
+  if (target >= 0) showDots(lineDots[target], n);
   countdownIdx = target;
   countdownN = n;
+};
+
+/** Keeps the first n dots; the rest fade out (last first). */
+const showDots = (dots: HTMLElement, n: number) => {
+  Array.from(dots.children).forEach((d, i) => d.classList.toggle('off', i >= n));
 };
 
 const tick = () => {

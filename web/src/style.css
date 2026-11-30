@@ -184,18 +184,17 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
 .line.previous { color: rgba(255, 255, 255, 0.5); }
 .line.current { color: var(--fg); transform: scale(1.04); }
 .line.empty .text::before { content: '♪'; }
-/* Countdown dots: ••• above every upcoming synced line, just above it so
-   nothing shifts. The next line counts down (data-n set by updateCountdown,
-   the last dot fading each step); current and sung lines show none. */
+/* Countdown dots above every upcoming synced line (3, or up to 20 after a
+   silence), just above it so nothing shifts. The next line counts down:
+   updateCountdown marks faded dots .off, last first. Current and sung lines
+   show none. */
 .line { position: relative; }
 .line .dots { position: absolute; left: 0; top: -15px; display: none; gap: 6px; pointer-events: none; }
 .countdown-dots #lyrics.synced .line:not(.empty) .dots { display: flex; }
 .line .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--fg); transition: opacity 0.35s, transform 0.35s; }
 .line.previous .dots span,
 .line.current .dots span,
-.line .dots[data-n='2'] span:nth-child(3),
-.line .dots[data-n='1'] span:nth-child(n + 2),
-.line .dots[data-n='0'] span { opacity: 0; transform: scale(0.3); }
+.line .dots span.off { opacity: 0; transform: scale(0.3); }
 .line .roman {
   font-size: calc(1em * var(--roman-scale));
   font-weight: 500;
