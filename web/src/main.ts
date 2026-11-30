@@ -434,24 +434,29 @@ const updateControls = () => {
 };
 
 /**
- * Three dots above the next line during the 3 s before it starts, one fading
- * per second, so the singer knows it is coming. Instrumental markers (♪) get
- * none; the line after them does.
+ * Every upcoming line shows three dots (CSS); this counts down the next one.
+ * They fade one at a time over its last 3 s; when the gap between it and the
+ * line before is shorter, the three steps split that gap evenly, so the
+ * countdown always starts at three. Instrumental markers (♪) get none.
  */
 const updateCountdown = (idx: number, t: number) => {
   let target = -1;
   let n = 0;
   const next = idx + 1;
   if (settings.countdownDots && next < lines.length && lines[next].text.trim()) {
-    const left = lines[next].timeInMs - t;
-    if (left > 0 && left <= 3000) {
+    const start = lines[next].timeInMs;
+    const left = start - t;
+    // Before the first line, the countdown window is measured from the song's start.
+    const window = Math.min(3000, start - (idx >= 0 ? lines[idx].timeInMs : 0));
+    if (left > 0 && window > 0) {
       target = next;
-      n = Math.ceil(left / 1000);
+      n = left >= window ? 3 : Math.max(1, Math.ceil(left / (window / 3)));
     }
   }
   if (target === countdownIdx && n === countdownN) return;
-  // data-n="0" fades the old dots out instead of cutting them.
-  if (countdownIdx !== target) lineDots[countdownIdx]?.setAttribute('data-n', '0');
+  // The old line goes back to the plain rule: ••• while upcoming (e.g. after
+  // seeking back), none once current or sung (which fades them out).
+  if (countdownIdx !== target) lineDots[countdownIdx]?.removeAttribute('data-n');
   if (target >= 0) lineDots[target]?.setAttribute('data-n', String(n));
   countdownIdx = target;
   countdownN = n;
@@ -1147,6 +1152,7 @@ const applySettingsUi = () => {
   root.setProperty('--original-scale', String(settings.originalScale));
   optRomanMain.checked = settings.romanAsMain;
   document.body.classList.toggle('roman-main', settings.romanAsMain);
+  document.body.classList.toggle('countdown-dots', settings.countdownDots);
   // The second stepper sizes whichever line is secondary.
   romanSizeLabel.textContent = t(settings.romanAsMain ? 'originalSize' : 'romanSize');
   root.setProperty('--roman-scale', String(settings.romanScale));
@@ -1171,6 +1177,7 @@ optInexact.addEventListener('change', () => {
 optCountdown.addEventListener('change', () => {
   settings.countdownDots = optCountdown.checked;
   saveSettings();
+  document.body.classList.toggle('countdown-dots', settings.countdownDots);
 });
 settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>
   b.addEventListener('click', () => {
