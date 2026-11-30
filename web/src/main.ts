@@ -342,6 +342,21 @@ const lineElement = () => {
   return { el, textEl };
 };
 
+/**
+ * Ends the song on a silence (♪) when the last line has a real end time
+ * (word-synced lyrics) and the lyrics don't already end on one, so the
+ * screen doesn't sit on the last line after the singing stops. LRC lines
+ * carry no end of their own, so they keep whatever the file has.
+ */
+const withFinalSilence = (src: LineLyrics[]): LineLyrics[] => {
+  const last = src[src.length - 1];
+  if (!last || !last.text.trim() || !Number.isFinite(last.duration) || last.duration <= 0) return src;
+  const end = last.timeInMs + last.duration;
+  const s = Math.floor(end / 1000);
+  const time = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}:${String(Math.floor((end % 1000) / 10)).padStart(2, '0')}`;
+  return [...src, { time, timeInMs: end, duration: Infinity, text: '', words: [] }];
+};
+
 const renderLyrics = (result: LyricResult, token: number) => {
   shownResult = result;
   lyricsEl.replaceChildren();
@@ -357,7 +372,7 @@ const renderLyrics = (result: LyricResult, token: number) => {
     // one was scrolled by hand.
     lyricsEl.scrollTop = 0;
     resumeFollow();
-    lines = result.lines;
+    lines = withFinalSilence(result.lines);
     lineWords = lines.map(() => []);
     lineEls = lines.map((line, idx) => {
       const { el, textEl } = lineElement();
