@@ -66,7 +66,7 @@ const en = {
   artistPlaceholder: 'Artist',
   search: 'Search',
   // permission
-  permissionTitle: 'To follow what YouTube Music is playing, allow notification access for Lyrics Viewer.',
+  permissionTitle: 'To follow what YouTube Music or Spotify is playing, allow notification access for Lyrics Viewer.',
   permissionDetail:
     'It is only used to read the media session (title, artist and position) and send play/pause/skip. No notifications are read or stored.',
   openSettings: 'Open settings',
@@ -81,7 +81,7 @@ const en = {
   creditsLibs:
     'Also built with kuromoji, kuroshiro, es-hangul, hanja, pinyin-pro, chinese-conv, Sanscript, romanize-thai and MediaPipe, with the Atkinson Hyperlegible, IBM Plex Sans and Open Sans fonts (SIL Open Font License).',
   // messages
-  playSomething: 'Play something in YouTube Music',
+  playSomething: 'Play something in YouTube Music or Spotify',
   searching: 'Searching LRCLib…',
   noExactMatch: 'No exact match\n{n} result(s) saved',
   noLyrics: 'No lyrics found on LRCLib',
@@ -191,7 +191,7 @@ const esMX: Record<I18nKey, string> = {
   artistPlaceholder: 'Artista',
   search: 'Buscar',
   permissionTitle:
-    'Para seguir lo que suena en YouTube Music, permite el acceso a notificaciones para Lyrics Viewer.',
+    'Para seguir lo que suena en YouTube Music o Spotify, permite el acceso a notificaciones para Lyrics Viewer.',
   permissionDetail:
     'Solo se usa para leer la sesión multimedia (título, artista y posición) y enviar reproducir/pausar/saltar. No se leen ni se guardan notificaciones.',
   openSettings: 'Abrir ajustes',
@@ -206,7 +206,7 @@ const esMX: Record<I18nKey, string> = {
     'La base de datos de letras libre y abierta de donde viene cada letra. Gracias a todas las personas que aportan letras.',
   creditsLibs:
     'También usa kuromoji, kuroshiro, es-hangul, hanja, pinyin-pro, chinese-conv, Sanscript, romanize-thai y MediaPipe, con las fuentes Atkinson Hyperlegible, IBM Plex Sans y Open Sans (SIL Open Font License).',
-  playSomething: 'Pon algo en YouTube Music',
+  playSomething: 'Pon algo en YouTube Music o Spotify',
   searching: 'Buscando en LRCLib…',
   noExactMatch: 'Sin coincidencia exacta\n{n} resultado(s) guardado(s)',
   noLyrics: 'No se encontró la letra en LRCLib',
