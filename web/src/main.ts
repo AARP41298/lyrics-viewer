@@ -446,13 +446,13 @@ const updateControls = () => {
  * Every upcoming line shows three dots (CSS); this counts down the next one.
  * They fade one at a time over its last 3 s; when the gap between it and the
  * line before is shorter, the three steps split that gap evenly, so the
- * countdown always starts at three. Instrumental markers (♪) get none.
+ * countdown always starts at three. Silences (♪) count down too, like any line.
  */
 const updateCountdown = (idx: number, t: number) => {
   let target = -1;
   let n = 0;
   const next = idx + 1;
-  if (settings.countdownDots && next < lines.length && lines[next].text.trim() && lineDots[next]) {
+  if (settings.countdownDots && next < lines.length && lineDots[next]) {
     const start = lines[next].timeInMs;
     const left = start - t;
     const total = lineDots[next].childElementCount; // 3, or up to 20 after a silence

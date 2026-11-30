@@ -198,7 +198,7 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
    show none. */
 .line { position: relative; }
 .line .dots { position: absolute; left: 0; top: -15px; display: none; gap: 6px; pointer-events: none; }
-.countdown-dots #lyrics.synced .line:not(.empty) .dots { display: flex; }
+.countdown-dots #lyrics.synced .line .dots { display: flex; }
 .line .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--fg); transition: opacity 0.35s, transform 0.35s; }
 .line.previous .dots span,
 .line.current .dots span,
