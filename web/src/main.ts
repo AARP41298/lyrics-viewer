@@ -79,6 +79,8 @@ declare global {
 
 // ---------- settings ----------
 
+type UnderlineStyle = 'none' | 'static' | 'animated';
+
 const SETTINGS_KEY = 'lyrics-viewer-settings';
 const settings = {
   romanization: true,
@@ -93,6 +95,8 @@ const settings = {
   showLyricsEvenIfInexact: true,
   /** three dots before a synced line that fade one per second until it starts */
   countdownDots: true,
+  /** underline under the word being sung (word-synced lyrics); animated shrinks it to its center over the word */
+  underlineStyle: 'static' as UnderlineStyle,
   /** picker order */
   pickerSort: 'best' as SortMode,
   /** picker: word-synced results first */
@@ -118,6 +122,8 @@ try {
   // v2: "romanized lyrics as main lyrics" became the default. Settings saved
   // before that always stored false, so switch them over once.
   if (savedVersion === 1) settings.romanAsMain = true;
+  // A dev-only on/off switch, replaced by underlineStyle before any release.
+  delete (settings as typeof settings & { underlineShrink?: boolean }).underlineShrink;
   settings.version = 2;
 
   // Older versions had a "big romanization" on/off switch.
@@ -146,6 +152,7 @@ const settingsEl = $('settings');
 const optRomanize = $<HTMLInputElement>('opt-romanize');
 const optInexact = $<HTMLInputElement>('opt-inexact');
 const optCountdown = $<HTMLInputElement>('opt-countdown');
+const optUnderline = $<HTMLSelectElement>('opt-underline');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
 const romanValue = $('roman-value');
@@ -511,10 +518,11 @@ const updateEnded = (idx: number, t: number) => {
 };
 
 /**
- * Lyrics glow in over the second before they are sung, reaching full at their
- * start time: each word for word-synced lines, the whole next line otherwise.
- * Only the current and next lines are touched each frame; lines leaving that
- * window (or skipped by a seek) are reset so they don't stay lit.
+ * Lyrics glow up over the second before they are sung, reaching full at their
+ * start time: word by word for word-synced lines (the current and the next
+ * line), the whole next line otherwise. Lines leaving that window (or skipped
+ * by a seek) are reset so they don't stay lit. The glow down is the opposite:
+ * the whole line at once, when it ends (see updateEnded).
  */
 const GLOW_MS = 1000;
 const glowAt = (start: number, t: number) => Math.min(1, Math.max(0, 1 - (start - t) / GLOW_MS));
@@ -547,18 +555,38 @@ const updateGlow = (idx: number, t: number) => {
 /**
  * Underlines the word being sung in a word-synced line: the latest word that
  * has started, in the original and its romanization (which share its time).
- * None before the first word or once the line has ended.
+ * None before the first word or once the line has ended. With the animated
+ * underline style, --u tracks how much of the word has been sung (until the
+ * next word starts or the line ends) and the CSS shortens the line by it.
  */
 let nowWords: HTMLElement[] = [];
 const updateSungWord = (idx: number, t: number) => {
   const words = lineWords[idx] ?? [];
   let at = -Infinity;
-  if (idx !== endedIdx) for (const w of words) if (w.t <= t && w.t > at) at = w.t;
-  const next = Number.isFinite(at) ? words.filter((w) => w.t === at).map((w) => w.el) : [];
-  if (next.length === nowWords.length && next.every((el, i) => el === nowWords[i])) return;
-  for (const el of nowWords) el.classList.remove('now');
-  for (const el of next) el.classList.add('now');
-  nowWords = next;
+  let until = Infinity;
+  if (idx !== endedIdx) {
+    for (const w of words) {
+      if (w.t <= t && w.t > at) at = w.t;
+      else if (w.t > t && w.t < until) until = w.t;
+    }
+  }
+  const now = Number.isFinite(at) ? words.filter((w) => w.t === at).map((w) => w.el) : [];
+  if (!(now.length === nowWords.length && now.every((el, i) => el === nowWords[i]))) {
+    for (const el of nowWords) {
+      el.classList.remove('now');
+      el.style.removeProperty('--u');
+    }
+    for (const el of now) el.classList.add('now');
+    nowWords = now;
+  }
+  if (!now.length || settings.underlineStyle !== 'animated') return;
+  // The last word runs to the line's end (or, without one, the next line).
+  if (!Number.isFinite(until)) {
+    const line = lines[idx];
+    until = Number.isFinite(line.duration) && line.duration > 0 ? line.timeInMs + line.duration : (lines[idx + 1]?.timeInMs ?? Infinity);
+  }
+  const progress = Number.isFinite(until) && until > at ? Math.min(1, (t - at) / (until - at)) : 1;
+  for (const el of now) setVar(el, '--u', progress);
 };
 
 /** Keeps the first n dots; the rest fade out (last first). */
@@ -1273,6 +1301,7 @@ const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
   optCountdown.checked = settings.countdownDots;
+  optUnderline.value = settings.underlineStyle;
   optLang.value = settings.lang;
   optKoRoman.value = settings.koreanRomanizer;
   fontCurrent.textContent = fontLabel(settings.lyricsFont);
@@ -1287,6 +1316,7 @@ const applySettingsUi = () => {
   optRomanMain.checked = settings.romanAsMain;
   document.body.classList.toggle('roman-main', settings.romanAsMain);
   document.body.classList.toggle('countdown-dots', settings.countdownDots);
+  document.body.dataset.underline = settings.underlineStyle;
   // The second stepper sizes whichever line is secondary.
   romanSizeLabel.textContent = t(settings.romanAsMain ? 'originalSize' : 'romanSize');
   root.setProperty('--roman-scale', String(settings.romanScale));
@@ -1312,6 +1342,11 @@ optCountdown.addEventListener('change', () => {
   settings.countdownDots = optCountdown.checked;
   saveSettings();
   document.body.classList.toggle('countdown-dots', settings.countdownDots);
+});
+optUnderline.addEventListener('change', () => {
+  settings.underlineStyle = optUnderline.value as UnderlineStyle;
+  saveSettings();
+  document.body.dataset.underline = settings.underlineStyle;
 });
 settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>
   b.addEventListener('click', () => {

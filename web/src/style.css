@@ -228,12 +228,23 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   opacity: 0.85;
 }
 
-/* Each word glows in over the second before it is sung (--g from 0 to 1). */
+/* Word-synced lines glow up word by word (--g from 0 to 1 over the second
+   before each word); sung and ended lines take the line's color at once. */
 .word { color: color-mix(in srgb, var(--fg) calc(var(--g, 0) * 100%), var(--dim)); }
 .line.previous .word,
 .line.ended .word { color: inherit; }
-/* The word being sung (word-synced lyrics). */
-.word.now { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+/* The word being sung (word-synced lyrics) is underlined. Drawn as a
+   background so the optional animation can shorten it; the padding gives it
+   room below the letters. */
+.word.now {
+  padding-bottom: 4px;
+  background: linear-gradient(currentColor, currentColor) center bottom / 100% 3px no-repeat;
+}
+/* Underscore style (Settings): none hides it; animated shrinks it from both
+   ends to the center over the word's duration (--u from 0 to 1), gone when
+   the word ends. */
+[data-underline='none'] .word.now { background: none; padding-bottom: 0; }
+[data-underline='animated'] .word.now { background-size: calc((1 - var(--u, 0)) * 100%) 3px; }
 
 .plain .line { color: var(--fg); }
 /* Plain lyrics start at the top (no centering spacer above), under the warning. */
