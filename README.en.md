@@ -7,6 +7,8 @@
 Play a song in YouTube Music, open Lyrics Viewer, and the lyrics scroll along with the music.
 Korean, Japanese, Chinese and other scripts are shown with a romanized line on top, so you can sing along.
 
+It also works with Spotify and other music players that show media controls in the notification shade.
+
 **[Download the latest version](https://github.com/AARP41298/ytm-lyrics-android/releases/latest)** (the `.apk` file)
 
 <p>
@@ -81,7 +83,7 @@ original, romanized, or both.
 2. Open **Lyrics Viewer** and tap **Open settings**.
 3. Turn on **notification access** for Lyrics Viewer. This is how the app knows which song is playing and where it is.
    It doesn't read your notifications.
-4. Play something in YouTube Music.
+4. Play something in YouTube Music (or Spotify, or another player).
 
 To update, install the new `.apk` over the old one. Your saved lyrics stay.
 

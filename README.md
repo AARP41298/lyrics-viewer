@@ -7,6 +7,8 @@
 Pon una canción en YouTube Music, abre Lyrics Viewer y la letra avanza junto con la música.
 Las letras en coreano, japonés, chino y otros alfabetos se muestran con una línea romanizada arriba, para que puedas cantarlas.
 
+También funciona con Spotify y otros reproductores de música que muestran controles en la barra de notificaciones.
+
 **[Descarga la versión más reciente](https://github.com/AARP41298/ytm-lyrics-android/releases/latest)** (el archivo `.apk`)
 
 <p>
@@ -81,7 +83,7 @@ original, romanizada o ambas.
 2. Abre **Lyrics Viewer** y toca **Abrir ajustes**.
 3. Activa el **acceso a notificaciones** para Lyrics Viewer. Así la app sabe qué canción suena y en qué parte va.
    No lee tus notificaciones.
-4. Pon algo en YouTube Music.
+4. Pon algo en YouTube Music (o Spotify, u otro reproductor).
 
 Para actualizar, instala el nuevo `.apk` encima del anterior. Tus letras guardadas se conservan.
 
