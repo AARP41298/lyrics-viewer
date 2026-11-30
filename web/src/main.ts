@@ -251,6 +251,7 @@ const showMessage = (
   countdownIdx = -1;
   endedIdx = -1;
   glowing.clear();
+  nowWords = [];
   lineWords = [];
   currentIndex = -1;
   shownResult = null;
@@ -307,8 +308,12 @@ const appendWords = (
 ) => {
   words.forEach((w, i) => {
     if (addSpaces && i && !/\s$/.test(words[i - 1].text)) el.append(' ');
-    const span = Object.assign(document.createElement('span'), { className: 'word', textContent: w.text });
+    // A word's own trailing space stays outside the span, so the underline
+    // on the word being sung covers only its letters.
+    const [, core, space] = w.text.match(/^([\s\S]*?)(\s*)$/)!; // always matches
+    const span = Object.assign(document.createElement('span'), { className: 'word', textContent: core });
     el.append(span);
+    if (space) el.append(space);
     sink.push({ el: span, t: w.t });
   });
 };
@@ -364,6 +369,7 @@ const renderLyrics = (result: LyricResult, token: number) => {
   countdownIdx = -1;
   endedIdx = -1;
   glowing.clear();
+  nowWords = [];
   lineDots = [];
 
   if (result.lines?.length) {
@@ -538,6 +544,23 @@ const updateGlow = (idx: number, t: number) => {
   }
 };
 
+/**
+ * Underlines the word being sung in a word-synced line: the latest word that
+ * has started, in the original and its romanization (which share its time).
+ * None before the first word or once the line has ended.
+ */
+let nowWords: HTMLElement[] = [];
+const updateSungWord = (idx: number, t: number) => {
+  const words = lineWords[idx] ?? [];
+  let at = -Infinity;
+  if (idx !== endedIdx) for (const w of words) if (w.t <= t && w.t > at) at = w.t;
+  const next = Number.isFinite(at) ? words.filter((w) => w.t === at).map((w) => w.el) : [];
+  if (next.length === nowWords.length && next.every((el, i) => el === nowWords[i])) return;
+  for (const el of nowWords) el.classList.remove('now');
+  for (const el of next) el.classList.add('now');
+  nowWords = next;
+};
+
 /** Keeps the first n dots; the rest fade out (last first). */
 const showDots = (dots: HTMLElement, n: number) => {
   Array.from(dots.children).forEach((d, i) => d.classList.toggle('off', i >= n));
@@ -567,6 +590,7 @@ const tick = () => {
     updateCountdown(idx, t);
     updateEnded(idx, t);
     updateGlow(idx, t);
+    updateSungWord(idx, t);
   }
   updateControls();
   requestAnimationFrame(tick);

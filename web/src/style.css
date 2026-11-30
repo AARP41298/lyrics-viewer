@@ -232,6 +232,8 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
 .word { color: color-mix(in srgb, var(--fg) calc(var(--g, 0) * 100%), var(--dim)); }
 .line.previous .word,
 .line.ended .word { color: inherit; }
+/* The word being sung (word-synced lyrics). */
+.word.now { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
 
 .plain .line { color: var(--fg); }
 /* Plain lyrics start at the top (no centering spacer above), under the warning. */
