@@ -68,7 +68,8 @@ original, romanized, or both.
 - Romanization on or off, and which line goes on top
 - Font and text size
 - Countdown dots on or off
-- Underline style for the word being sung: none, static, or one that shrinks as the word is sung
+- Underline style for the word being sung: none, static, shrinking to the center, or shrinking to the right with a glow (its length shows how long the word lasts, and held words glow before they're sung)
+- With an animated style: always show the underline for the next lines
 - Timing offset, in case the lyrics run early or late
 - Korean romanization style
 - App language: English or Spanish

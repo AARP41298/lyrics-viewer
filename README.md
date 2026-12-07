@@ -68,7 +68,8 @@ original, romanizada o ambas.
 - Romanización activada o no, y cuál línea va arriba
 - Fuente y tamaño del texto
 - Puntos de cuenta regresiva activados o no
-- Estilo del subrayado de la palabra que se canta: ninguno, estático o animado (se encoge mientras se canta la palabra)
+- Estilo del subrayado de la palabra que se canta: ninguno, estático, animado al centro, o animado a la derecha con brillo (su largo indica cuánto dura la palabra, y las palabras sostenidas brillan desde antes de cantarse)
+- Con un estilo animado: mostrar siempre el subrayado de las siguientes líneas
 - Desfase, por si la letra va adelantada o atrasada
 - Estilo de romanización del coreano
 - Idioma de la app: español o inglés

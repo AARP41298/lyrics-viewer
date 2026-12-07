@@ -234,17 +234,62 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
 .line.previous .word,
 .line.ended .word { color: inherit; }
 /* The word being sung (word-synced lyrics) is underlined. Drawn as a
-   background so the optional animation can shorten it; the padding gives it
-   room below the letters. */
-.word.now {
+   background so the animated styles can shorten it; the padding gives it room
+   below the letters (inline padding doesn't move the layout). With "always
+   show underscore for next lines" (animated styles only), the words still
+   ahead (rest of the current line, every next line) show theirs too. */
+.word {
   padding-bottom: 4px;
-  background: linear-gradient(currentColor, currentColor) center bottom / 100% 3px no-repeat;
+  background: none center bottom / 100% 3px no-repeat;
+}
+.word.now,
+.underline-next #lyrics.synced .line.current:not(.ended) .word:not(.sung),
+.underline-next #lyrics.synced .line:not(.previous):not(.current) .word {
+  background-image: linear-gradient(currentColor, currentColor);
 }
 /* Underscore style (Settings): none hides it; animated shrinks it from both
    ends to the center over the word's duration (--u from 0 to 1), gone when
-   the word ends. */
-[data-underline='none'] .word.now { background: none; padding-bottom: 0; }
+   the word ends. Sweep sits at the word's end, as long as the word lasts at a
+   constant speed (--bl0, em) but never wider than the word, and shrinks toward
+   the right (--bl, per frame); the time it can't cover glows (--wg, from 0, no cap),
+   building up just before the word starts. */
+[data-underline='none'] .word.now { background: none; }
 [data-underline='animated'] .word.now { background-size: calc((1 - var(--u, 0)) * 100%) 3px; }
+[data-underline='sweep'] .word {
+  background-position: right bottom;
+  background-size: min(calc(var(--bl, var(--bl0, 99)) * 1em), 100%) 3px;
+}
+/* Not only .now: the glow starts building up before its word. Size (--r)
+   and opacity (--a) both follow --wg, unless set apart (--wgr / --wga). With
+   "always show underscore for next lines", held words ahead show their glow
+   at full size (--wp) but see-through, until theirs builds up. */
+[data-underline='sweep'] .word {
+  --r: var(--wgr, var(--wg, 0));
+  --a: var(--wga, var(--wg, 0));
+  /* Opacity tops out at 1; the size (--r) keeps growing with the held time.
+     No text-shadow: it is a blurred copy of the letters, so it overdoes wide
+     words and barely shows on thin ones like "I". Instead, a soft white blob
+     behind the word (::before) glows the same whatever the letters,
+     translucent enough to keep them readable. */
+  --ac: min(1, var(--a));
+  position: relative;
+  z-index: 0;
+}
+[data-underline='sweep'] .word::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  /* A base size so a short hold still shows as a halo (its strength sets
+     the opacity), growing with the hold. */
+  inset: calc(-0.2em - var(--r) * 0.35em) calc(-0.3em - var(--r) * 0.45em);
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fg) calc(var(--ac) * 40%), transparent), transparent);
+}
+.underline-next[data-underline='sweep'] #lyrics.synced .line.current:not(.ended) .word:not(.sung):not(.now),
+.underline-next[data-underline='sweep'] #lyrics.synced .line:not(.previous):not(.current) .word {
+  --r: var(--wgr, var(--wg, var(--wp, 0)));
+  --a: var(--wga, var(--wg, min(var(--future-alpha-max), calc(var(--wp, 0) * var(--future-alpha-gain)))));
+}
 
 .plain .line { color: var(--fg); }
 /* Plain lyrics start at the top (no centering spacer above), under the warning. */
