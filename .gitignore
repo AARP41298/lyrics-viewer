@@ -8,3 +8,4 @@ captures/
 node_modules/
 app/src/main/assets/web/
 public/
+app/release/
