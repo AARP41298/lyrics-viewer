@@ -26,6 +26,7 @@ También funciona con Spotify y otros reproductores de música que muestran cont
 - Los **puntos de cuenta regresiva** bajo cada línea avisan cuándo empieza la siguiente. Después de una parte instrumental
   aparece un punto por segundo (hasta 20), así siempre sabes cuándo vuelve el canto.
 - Reproduce, pausa, salta y adelanta desde la barra inferior, sin volver a YouTube Music.
+- Las líneas que se cantan al mismo tiempo (duetos, ecos) aparecen juntas en un recuadro y se iluminan a la vez. Una línea toda entre paréntesis (un eco o coro) se ilumina sin mover la vista.
 
 ### Romanización para coreano, japonés y más
 
@@ -68,8 +69,8 @@ original, romanizada o ambas.
 - Romanización activada o no, y cuál línea va arriba
 - Fuente y tamaño del texto
 - Puntos de cuenta regresiva activados o no
-- Estilo del subrayado de la palabra que se canta: ninguno, estático, animado al centro, o animado a la derecha con brillo (su largo indica cuánto dura la palabra, y las palabras sostenidas brillan desde antes de cantarse)
-- Con un estilo animado: mostrar siempre el subrayado de las siguientes líneas
+- Estilo del subrayado de la palabra que se canta: ninguno, estático, animado al centro, o animado a la derecha (su largo indica cuánto dura la palabra), con una vista previa animada de cada uno
+- Con un estilo animado: mostrar siempre el subrayado de las siguientes líneas, y resaltar con un brillo las palabras cortas que se sostienen mucho tiempo (brillan desde antes de cantarse)
 - Desfase, por si la letra va adelantada o atrasada
 - Estilo de romanización del coreano
 - Idioma de la app: español o inglés

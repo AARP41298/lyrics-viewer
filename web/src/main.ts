@@ -81,6 +81,8 @@ declare global {
 
 type UnderlineStyle = 'none' | 'static' | 'animated' | 'sweep';
 const animatedUnderline = (s: UnderlineStyle) => s === 'animated' || s === 'sweep';
+/** The glow behind short words held long: the animated styles, with "highlight" on. */
+const glowUnderline = (s: UnderlineStyle) => animatedUnderline(s) && settings.holdGlow;
 
 const SETTINGS_KEY = 'lyrics-viewer-settings';
 const settings = {
@@ -98,11 +100,13 @@ const settings = {
   countdownDots: true,
   /**
    * underline under the word being sung (word-synced lyrics); animated shrinks it to its center over the word,
-   * sweep sits at the word's end, is as long as the word lasts and shrinks to the right (plus a glow when too short)
+   * sweep sits at the word's end, is as long as the word lasts and shrinks to the right (glow: holdGlow)
    */
-  underlineStyle: 'static' as UnderlineStyle,
+  underlineStyle: 'sweep' as UnderlineStyle,
   /** animated styles: upcoming words (rest of the current line and all next lines) show their underscore too */
-  underlineNext: false,
+  underlineNext: true,
+  /** animated styles: short words held long glow, now and faintly ahead */
+  holdGlow: true,
   /** picker order */
   pickerSort: 'best' as SortMode,
   /** picker: word-synced results first */
@@ -158,9 +162,11 @@ const settingsEl = $('settings');
 const optRomanize = $<HTMLInputElement>('opt-romanize');
 const optInexact = $<HTMLInputElement>('opt-inexact');
 const optCountdown = $<HTMLInputElement>('opt-countdown');
-const optUnderline = $<HTMLSelectElement>('opt-underline');
+const underlineCurrent = $('underline-current');
+const underlinePickerEl = $('underline-picker');
+const underlineList = $('underline-list');
 const optUnderlineNext = $<HTMLInputElement>('opt-underline-next');
-const rowUnderlineNext = $('row-underline-next');
+const optHoldGlow = $<HTMLInputElement>('opt-hold-glow');
 const offsetValue = $('offset-value');
 const fontValue = $('font-value');
 const romanValue = $('roman-value');
@@ -212,6 +218,18 @@ let countdownN = 0;
 type TimedWord = { el: HTMLElement; t: number; end: number };
 let lineWords: TimedWord[][] = [];
 let currentIndex = -1;
+/**
+ * Lines that overlap in time (duets, echoes over the main voice) are grouped
+ * and drawn inside a rounded box: per line, its group's index or -1.
+ */
+let lineGroup: number[] = [];
+let groupEls: HTMLElement[] = [];
+/** Per line: sung entirely in parentheses (an echo or backing voice). */
+let lineEcho: boolean[] = [];
+/** The lines lit right now, as a key, to update the classes only when it changes. */
+let activeKey = '';
+/** The line (or its group's box) the view keeps centered. */
+let followIdx = -1;
 let userScrollUntil = 0;
 /** Next frame scrolls to the current line instantly, even if it didn't change. */
 let forceJump = false;
@@ -267,9 +285,14 @@ const showMessage = (
   countdownIdx = -1;
   endedIdx = -1;
   glowing.clear();
-  barIdx = -1;
+  barLines.clear();
   lineWords = [];
   currentIndex = -1;
+  lineGroup = [];
+  groupEls = [];
+  lineEcho = [];
+  activeKey = '';
+  followIdx = -1;
   shownResult = null;
   lyricsEl.className = '';
   const box = Object.assign(document.createElement('div'), { className: 'message', textContent: text });
@@ -347,10 +370,10 @@ const glowLevel = (g: number) => Math.log1p(SWEEP_GLOW_LOG * g) / Math.log1p(SWE
 /** The glow builds up over this long before its word starts, as a warning that the word is held. */
 const SWEEP_PREGLOW_MS = 600;
 /**
- * With "always show underscore for next lines", held words ahead also show
- * their glow: full size (their peak, --wp) but see-through, at peak × gain
- * opacity up to the max, so even a small glow can be seen. It builds up to
- * the real glow over SWEEP_PREGLOW_MS.
+ * Held words ahead (rest of the current line, next lines) show a faint glow:
+ * full size (their peak, --wp) but see-through, at peak × gain opacity up to
+ * the max, so even a small glow can be seen. It builds up to the real glow
+ * over SWEEP_PREGLOW_MS. Part of "highlight short words with long times".
  */
 const SWEEP_FUTURE_ALPHA_GAIN = 3;
 const SWEEP_FUTURE_ALPHA_MAX = 0.5;
@@ -373,6 +396,9 @@ const appendWords = (
     // on the word being sung covers only its letters.
     const [, core, space] = w.text.match(/^([\s\S]*?)(\s*)$/)!; // always matches
     const span = Object.assign(document.createElement('span'), { className: 'word', textContent: core });
+    // Syllables joined by a dash ("su-per-no-va") get a little room, so their
+    // underscores and glows don't run into each other.
+    if (!space && i < words.length - 1 && /[-‐‑–—]$/.test(core)) span.classList.add('joined');
     el.append(span);
     if (space) el.append(space);
     const end = endOf(w.t);
@@ -427,6 +453,55 @@ const withFinalSilence = (src: LineLyrics[]): LineLyrics[] => {
   return [...src, { time, timeInMs: end, duration: Infinity, text: '', words: [] }];
 };
 
+/** When a line really ends: word-synced lyrics carry an end, LRC lines run to the next one. */
+const lineEndIn = (src: LineLyrics[], i: number) => {
+  const l = src[i];
+  return Number.isFinite(l.duration) && l.duration > 0 ? l.timeInMs + l.duration : (src[i + 1]?.timeInMs ?? Infinity);
+};
+const lineEndAt = (i: number) => lineEndIn(lines, i);
+
+/** Shorter overlaps are just loose timing, not lines sung at the same time. */
+const OVERLAP_MIN_MS = 200;
+/**
+ * Runs of lines that overlap in time: a line starting before the run's latest
+ * end joins it. Runs of two or more lines become groups (index per line, -1
+ * for the rest).
+ */
+const overlapGroups = (src: LineLyrics[]) => {
+  const group = src.map(() => -1);
+  let runStart = 0;
+  let runEnd = -Infinity;
+  let n = 0;
+  const close = (end: number) => {
+    if (end - runStart < 2) return;
+    for (let i = runStart; i < end; i++) group[i] = n;
+    n++;
+  };
+  src.forEach((line, i) => {
+    if (i > 0 && line.timeInMs < runEnd - OVERLAP_MIN_MS) {
+      runEnd = Math.max(runEnd, lineEndIn(src, i));
+      return;
+    }
+    close(i);
+    runStart = i;
+    runEnd = lineEndIn(src, i);
+  });
+  close(src.length);
+  return group;
+};
+
+/** "(No me mires)": the whole line in one pair of parentheses. */
+const isEcho = (text: string) => {
+  const s = text.trim();
+  if (s.length < 2 || s[0] !== '(' || s[s.length - 1] !== ')') return false;
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')' && --depth === 0 && i < s.length - 1) return false;
+  }
+  return depth === 0;
+};
+
 const renderLyrics = (result: LyricResult, token: number) => {
   shownResult = result;
   lyricsEl.replaceChildren();
@@ -434,7 +509,12 @@ const renderLyrics = (result: LyricResult, token: number) => {
   countdownIdx = -1;
   endedIdx = -1;
   glowing.clear();
-  barIdx = -1;
+  barLines.clear();
+  activeKey = '';
+  followIdx = -1;
+  lineGroup = [];
+  groupEls = [];
+  lineEcho = [];
   lineDots = [];
 
   if (result.lines?.length) {
@@ -445,6 +525,8 @@ const renderLyrics = (result: LyricResult, token: number) => {
     resumeFollow();
     lines = withFinalSilence(result.lines);
     lineWords = lines.map(() => []);
+    lineGroup = overlapGroups(lines);
+    lineEcho = lines.map((l) => isEcho(l.text));
     lineEls = lines.map((line, idx) => {
       const { el, textEl } = lineElement();
       if (!line.text.trim()) el.classList.add('empty');
@@ -475,7 +557,16 @@ const renderLyrics = (result: LyricResult, token: number) => {
       el.prepend(dots);
       lineDots[idx] = dots;
       el.addEventListener('click', () => seekTo(line.timeInMs - settings.offsetMs));
-      lyricsEl.append(el);
+      const g = lineGroup[idx];
+      if (g >= 0) {
+        if (!groupEls[g]) {
+          groupEls[g] = Object.assign(document.createElement('div'), { className: 'overlap-group' });
+          lyricsEl.append(groupEls[g]);
+        }
+        groupEls[g].append(el);
+      } else {
+        lyricsEl.append(el);
+      }
       void addRomanization(el, line.text, token, line.words?.length ? { words: line.words, sink, endOf } : undefined);
       return el;
     });
@@ -511,7 +602,10 @@ let scrollTarget = -1;
  */
 const followCurrent = (jump: boolean) => {
   if (performance.now() < userScrollUntil) return;
-  const el = lineEls[currentIndex];
+  // A line in an overlap group centers its whole box (unless the box is too
+  // tall to fit), so the view stays put while the group plays.
+  const box = groupEls[lineGroup[followIdx]];
+  const el = box && box.clientHeight < lyricsEl.clientHeight * 0.6 ? box : lineEls[followIdx];
   // Before the first line (intro, or a new song) the top of the lyrics shows.
   const target = el ? Math.round(el.offsetTop - lyricsEl.clientHeight / 2 + el.clientHeight / 2) : 0;
   if (Math.abs(target - scrollTarget) < 4 && !jump) return;
@@ -592,14 +686,15 @@ const setVar = (el: HTMLElement, name: string, v: number) => {
   const s = v.toFixed(3);
   if (el.style.getPropertyValue(name) !== s) el.style.setProperty(name, s);
 };
-const updateGlow = (idx: number, t: number) => {
+const updateGlow = (idx: number, active: number[], t: number) => {
+  const want = [...active, idx + 1];
   for (const i of glowing) {
-    if (i === idx || i === idx + 1) continue;
+    if (want.includes(i)) continue;
     lineEls[i]?.style.removeProperty('--glow');
     for (const w of lineWords[i] ?? []) w.el.style.removeProperty('--g');
     glowing.delete(i);
   }
-  for (const i of [idx, idx + 1]) {
+  for (const i of want) {
     const el = lineEls[i];
     if (!el) continue;
     glowing.add(i);
@@ -628,7 +723,8 @@ const updateGlow = (idx: number, t: number) => {
  * the word's start; then the underscore shrinks toward the right, gone as the
  * word ends.
  */
-let barIdx = -1;
+/** Lines whose words are being updated (the lit ones). */
+const barLines = new Set<number>();
 const wordWidthEm = new WeakMap<HTMLElement, number>();
 const resetWord = (el: HTMLElement) => {
   el.classList.remove('now', 'sung');
@@ -655,6 +751,17 @@ const sweepPlan = (el: HTMLElement, start: number, end: number) => {
   const extra = Math.max(0, dur - shrinkMs);
   return { len, shrinkMs, extra, peak: extra * SWEEP_GLOW_PER_MS };
 };
+/**
+ * Animated with "highlight short words with long times": the same glow as
+ * sweep (the time a word lasts beyond what its width covers at sweep's speed),
+ * fading over that time from the word's start, while the underscore shrinks
+ * to its center as usual.
+ */
+const holdGlowWord = (el: HTMLElement, start: number, end: number, t: number) => {
+  const { extra, peak } = sweepPlan(el, start, end);
+  const at = t - start;
+  setVar(el, '--wg', at < extra ? glowLevel(peak * (1 - at / extra)) : 0);
+};
 const sweepWord = (el: HTMLElement, start: number, end: number, t: number) => {
   const { len, shrinkMs, extra, peak } = sweepPlan(el, start, end);
   const at = t - start;
@@ -668,25 +775,17 @@ const sweepWord = (el: HTMLElement, start: number, end: number, t: number) => {
 };
 /** Upcoming words (current and next line) whose glow is building up. */
 let preGlowing = new Set<HTMLElement>();
-const updatePreGlow = (idx: number, t: number) => {
+const updatePreGlow = (idx: number, active: number[], t: number) => {
   const next = new Set<HTMLElement>();
-  if (settings.underlineStyle === 'sweep') {
-    for (const i of [idx, idx + 1]) {
+  if (glowUnderline(settings.underlineStyle)) {
+    for (const i of [...active, idx + 1]) {
       if (i === endedIdx) continue;
       for (const w of lineWords[i] ?? []) {
         const ahead = w.t - t;
         if (ahead <= 0 || ahead > SWEEP_PREGLOW_MS) continue;
         const { peak } = sweepPlan(w.el, w.t, w.end);
         if (peak <= 0) continue;
-        const k = 1 - ahead / SWEEP_PREGLOW_MS;
-        if (settings.underlineNext) {
-          // From the see-through full-size glow to the real one.
-          const level = glowLevel(peak);
-          setVar(w.el, '--wgr', level);
-          setVar(w.el, '--wga', futureAlpha(level) + (level - futureAlpha(level)) * k);
-        } else {
-          setVar(w.el, '--wg', glowLevel(peak * k));
-        }
+        preGlowWord(w.el, peak, ahead);
         next.add(w.el);
       }
     }
@@ -701,15 +800,22 @@ const updatePreGlow = (idx: number, t: number) => {
   }
   preGlowing = next;
 };
+/** From the faint glow ahead (full size, see-through) to the real one, as its word nears. */
+const preGlowWord = (el: HTMLElement, peak: number, ahead: number) => {
+  const level = glowLevel(peak);
+  const k = 1 - ahead / SWEEP_PREGLOW_MS;
+  setVar(el, '--wgr', level);
+  setVar(el, '--wga', futureAlpha(level) + (level - futureAlpha(level)) * k);
+};
 
 /**
  * Glow peak (--wp) of every word, for the faint glow ahead. Needs layout, and
  * romanized words arrive later, so a pass every half second fills in the
- * words still missing it (cleared when the font changes).
+ * words still missing it (cleared when the style or font changes).
  */
 let futureGlowAt = 0;
 const updateFutureGlow = () => {
-  if (settings.underlineStyle !== 'sweep' || !settings.underlineNext) return;
+  if (!glowUnderline(settings.underlineStyle)) return;
   const now = performance.now();
   if (now - futureGlowAt < 500) return;
   futureGlowAt = now;
@@ -724,11 +830,20 @@ const clearFutureGlow = () => {
   futureGlowAt = 0;
   for (const words of lineWords) for (const w of words) w.el.style.removeProperty('--wp');
 };
-const updateSungWord = (idx: number, t: number) => {
-  if (barIdx !== idx) {
-    for (const w of lineWords[barIdx] ?? []) resetWord(w.el);
-    barIdx = idx;
+
+const updateSungWord = (active: number[], t: number) => {
+  // Lines that stopped being lit go back to plain words.
+  for (const i of barLines) {
+    if (active.includes(i)) continue;
+    for (const w of lineWords[i] ?? []) resetWord(w.el);
+    barLines.delete(i);
   }
+  for (const i of active) {
+    barLines.add(i);
+    updateLineWords(i, t);
+  }
+};
+const updateLineWords = (idx: number, t: number) => {
   const ended = idx === endedIdx;
   const style = settings.underlineStyle;
   for (const w of lineWords[idx] ?? []) {
@@ -744,10 +859,26 @@ const updateSungWord = (idx: number, t: number) => {
     if (style === 'animated') {
       const progress = Number.isFinite(w.end) && w.end > w.t ? Math.min(1, (t - w.t) / (w.end - w.t)) : 1;
       setVar(el, '--u', progress);
+      if (glowUnderline(style)) holdGlowWord(el, w.t, w.end, t);
     } else if (style === 'sweep') {
       sweepWord(el, w.t, w.end, t);
     }
   }
+};
+
+/**
+ * Lines lit at time t: the latest line to start (as always, even past its
+ * end, where it shows as ended), plus the earlier lines of its overlap group
+ * that are still being sung.
+ */
+const activeLines = (idx: number, t: number) => {
+  if (idx < 0) return [];
+  const out = [idx];
+  const g = lineGroup[idx];
+  if (g >= 0) {
+    for (let i = idx - 1; i >= 0 && lineGroup[i] === g; i--) if (t < lineEndAt(i)) out.unshift(i);
+  }
+  return out;
 };
 
 /** Keeps the first n dots; the rest fade out (last first). */
@@ -765,22 +896,35 @@ const tick = () => {
       else break;
     }
 
+    const active = activeLines(idx, t);
+    const key = active.join(',');
     let jumped = forceJump;
     forceJump = false;
-    if (idx !== currentIndex) {
-      jumped ||= Math.abs(idx - currentIndex) > 1;
+    if (idx !== currentIndex || key !== activeKey) {
+      if (idx !== currentIndex) {
+        // Skipping lines (a seek) scrolls at once instead of smoothly.
+        jumped ||= Math.abs(idx - currentIndex) > 1;
+        // An echo lights up but keeps the view on the last main line; one in
+        // an overlap group brings its box into view like any line there.
+        let follow = idx;
+        while (follow > 0 && lineEcho[follow] && lineGroup[follow] < 0) follow--;
+        followIdx = follow;
+      }
       currentIndex = idx;
+      activeKey = key;
       lineEls.forEach((el, i) => {
-        el.classList.toggle('previous', i < idx);
-        el.classList.toggle('current', i === idx);
+        const lit = active.includes(i);
+        el.classList.toggle('previous', i < idx && !lit);
+        el.classList.toggle('current', lit);
       });
+      groupEls.forEach((g, n) => g.classList.toggle('active', active.some((i) => lineGroup[i] === n)));
     }
     followCurrent(jumped);
     updateCountdown(idx, t);
     updateEnded(idx, t);
-    updateGlow(idx, t);
-    updateSungWord(idx, t);
-    updatePreGlow(idx, t);
+    updateGlow(idx, active, t);
+    updateSungWord(active, t);
+    updatePreGlow(idx, active, t);
     updateFutureGlow();
   }
   updateControls();
@@ -1463,22 +1607,33 @@ window.__native = {
 /** Underscore style on the page; "show next" only exists for the animated styles. */
 const applyUnderline = () => {
   const animated = animatedUnderline(settings.underlineStyle);
-  document.body.dataset.underline = settings.underlineStyle;
+  // On #lyrics rather than <body>, so the picker's previews (each carrying its own) don't inherit it.
+  lyricsEl.dataset.underline = settings.underlineStyle;
+  lyricsEl.toggleAttribute('data-glow', glowUnderline(settings.underlineStyle));
+  for (const b of underlineList.querySelectorAll<HTMLElement>('.underline-option')) {
+    b.toggleAttribute('data-glow', glowUnderline(b.dataset.underline as UnderlineStyle));
+  }
   document.body.classList.toggle('underline-next', animated && settings.underlineNext);
-  rowUnderlineNext.hidden = !animated;
+  // The picker's previews follow it live (their own class: <body>'s only counts the chosen style).
+  underlineList.classList.toggle('show-next', settings.underlineNext);
   // Per-frame values belong to the old style.
-  for (const w of lineWords[barIdx] ?? []) resetWord(w.el);
+  for (const i of barLines) for (const w of lineWords[i] ?? []) resetWord(w.el);
+  barLines.clear();
   clearFutureGlow();
   document.documentElement.style.setProperty('--future-alpha-gain', String(SWEEP_FUTURE_ALPHA_GAIN));
   document.documentElement.style.setProperty('--future-alpha-max', String(SWEEP_FUTURE_ALPHA_MAX));
 };
 
+const underlineLabel = (s: UnderlineStyle) =>
+  t(({ none: 'underlineNone', static: 'underlineStatic', animated: 'underlineAnimated', sweep: 'underlineSweep' } as const)[s]);
+
 const applySettingsUi = () => {
   optRomanize.checked = settings.romanization;
   optInexact.checked = settings.showLyricsEvenIfInexact;
   optCountdown.checked = settings.countdownDots;
-  optUnderline.value = settings.underlineStyle;
+  underlineCurrent.textContent = underlineLabel(settings.underlineStyle);
   optUnderlineNext.checked = settings.underlineNext;
+  optHoldGlow.checked = settings.holdGlow;
   optLang.value = settings.lang;
   optKoRoman.value = settings.koreanRomanizer;
   fontCurrent.textContent = fontLabel(settings.lyricsFont);
@@ -1520,15 +1675,132 @@ optCountdown.addEventListener('change', () => {
   saveSettings();
   document.body.classList.toggle('countdown-dots', settings.countdownDots);
 });
-optUnderline.addEventListener('change', () => {
-  settings.underlineStyle = optUnderline.value as UnderlineStyle;
-  saveSettings();
-  applyUnderline();
+/**
+ * Underscore style picker: every option loops two sample lines in its own
+ * style, driven by the same per-word code as the lyrics. The timing is taken
+ * from two real word-synced lines (made-up words of the same lengths): long
+ * words sung fast, so the underscores are shorter than the words, and the
+ * last word is held a little, so sweep shows some glow.
+ */
+const UNDERLINE_STYLES: UnderlineStyle[] = ['none', 'static', 'animated', 'sweep'];
+const UNDERLINE_SAMPLE: [string, number, number][][] = [
+  [
+    ["Here's", 0, 313],
+    ['the', 313, 463],
+    ['moonlight', 463, 2042],
+  ],
+  [
+    ['And', 2042, 2462],
+    ["we'd", 2462, 3008],
+    ['follow', 3008, 4546],
+  ],
+];
+/** Silence before the first word (room for the pre-glow) and after the last one. */
+const UNDERLINE_LEAD_MS = 800;
+const UNDERLINE_LOOP_MS = UNDERLINE_LEAD_MS + 4546 + 1000;
+let underlinePreviews: { style: UnderlineStyle; words: { el: HTMLElement; t: number; end: number }[] }[] = [];
+let underlineAnim = 0;
+/** When the loop started: opening the picker or flipping "show next" plays it from the top. */
+let underlineLoopStart = 0;
+const previewUnderlineFrame = (now: number) => {
+  const t = (Math.max(0, now - underlineLoopStart) % UNDERLINE_LOOP_MS) - UNDERLINE_LEAD_MS;
+  for (const { style, words } of underlinePreviews) {
+    for (const w of words) {
+      const el = w.el;
+      const isNow = w.t <= t && t < w.end;
+      el.classList.toggle('now', isNow);
+      el.classList.toggle('sung', t >= w.end);
+      // Same as updateSungWord / updatePreGlow / updateFutureGlow on the
+      // lyrics. The glow only shows with data-glow, so the values it leaves
+      // don't matter when off.
+      if (isNow) {
+        el.style.removeProperty('--wgr');
+        el.style.removeProperty('--wga');
+        if (style === 'animated') {
+          setVar(el, '--u', (t - w.t) / (w.end - w.t));
+          if (glowUnderline(style)) holdGlowWord(el, w.t, w.end, t);
+        } else if (style === 'sweep') {
+          sweepWord(el, w.t, w.end, t);
+        }
+        continue;
+      }
+      el.style.removeProperty('--u');
+      el.style.removeProperty('--bl');
+      el.style.removeProperty('--wg');
+      const ahead = w.t - t;
+      const peak = glowUnderline(style) && ahead > 0 ? sweepPlan(el, w.t, w.end).peak : 0;
+      if (peak > 0 && !el.style.getPropertyValue('--wp')) el.style.setProperty('--wp', glowLevel(peak).toFixed(3));
+      if (peak > 0 && ahead <= SWEEP_PREGLOW_MS) {
+        preGlowWord(el, peak, ahead);
+      } else {
+        el.style.removeProperty('--wgr');
+        el.style.removeProperty('--wga');
+      }
+    }
+  }
+  underlineAnim = requestAnimationFrame(previewUnderlineFrame);
+};
+const closeUnderlinePicker = () => {
+  underlinePickerEl.hidden = true;
+  cancelAnimationFrame(underlineAnim);
+  underlineList.replaceChildren();
+  underlinePreviews = [];
+};
+const renderUnderlineList = () => {
+  underlineList.replaceChildren();
+  underlinePreviews = [];
+  for (const style of UNDERLINE_STYLES) {
+    const btn = document.createElement('button');
+    btn.className = 'font-option underline-option' + (style === settings.underlineStyle ? ' selected' : '');
+    btn.dataset.underline = style;
+    btn.toggleAttribute('data-glow', glowUnderline(style));
+    const name = Object.assign(document.createElement('div'), { className: 'name', textContent: underlineLabel(style) });
+    const sample = Object.assign(document.createElement('div'), { className: 'sample' });
+    const words = UNDERLINE_SAMPLE.flatMap((line) => {
+      const lineEl = document.createElement('div');
+      sample.append(lineEl);
+      return line.map(([text, t, end], i) => {
+        if (i) lineEl.append(' ');
+        const el = Object.assign(document.createElement('span'), { className: 'word', textContent: text });
+        // Sweep's underscore length before the word starts, as on the lyrics.
+        el.style.setProperty('--bl0', sweepLengthEm(end - t).toFixed(3));
+        lineEl.append(el);
+        return { el, t, end };
+      });
+    });
+    underlinePreviews.push({ style, words });
+    btn.append(name, sample);
+    btn.addEventListener('click', () => {
+      settings.underlineStyle = style;
+      saveSettings();
+      applySettingsUi();
+      closeUnderlinePicker();
+    });
+    underlineList.append(btn);
+  }
+};
+$('underline-btn').addEventListener('click', () => {
+  renderUnderlineList();
+  underlinePickerEl.hidden = false;
+  underlineLoopStart = performance.now();
+  cancelAnimationFrame(underlineAnim);
+  underlineAnim = requestAnimationFrame(previewUnderlineFrame);
+});
+$('underline-close').addEventListener('click', closeUnderlinePicker);
+underlinePickerEl.addEventListener('click', (e) => {
+  if (e.target === underlinePickerEl) closeUnderlinePicker();
 });
 optUnderlineNext.addEventListener('change', () => {
   settings.underlineNext = optUnderlineNext.checked;
   saveSettings();
   applyUnderline();
+  underlineLoopStart = performance.now();
+});
+optHoldGlow.addEventListener('change', () => {
+  settings.holdGlow = optHoldGlow.checked;
+  saveSettings();
+  applyUnderline();
+  underlineLoopStart = performance.now();
 });
 settingsEl.querySelectorAll<HTMLButtonElement>('[data-offset]').forEach((b) =>
   b.addEventListener('click', () => {

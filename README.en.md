@@ -26,6 +26,7 @@ It also works with Spotify and other music players that show media controls in t
 - **Countdown dots** under each line count down to the next line. After an instrumental break,
   you get one dot per second (up to 20), so you always know when the singing starts again.
 - Play, pause, skip and seek from the bottom bar, without switching back to YouTube Music.
+- Lines sung at the same time (duets, echoes) sit together in a box and light up together. A line entirely in parentheses (an echo or backing vocal) lights up without moving the view.
 
 ### Romanization for Korean, Japanese and more
 
@@ -68,8 +69,8 @@ original, romanized, or both.
 - Romanization on or off, and which line goes on top
 - Font and text size
 - Countdown dots on or off
-- Underline style for the word being sung: none, static, shrinking to the center, or shrinking to the right with a glow (its length shows how long the word lasts, and held words glow before they're sung)
-- With an animated style: always show the underline for the next lines
+- Underline style for the word being sung: none, static, shrinking to the center, or shrinking to the right (its length shows how long the word lasts), each with an animated preview
+- With an animated style: always show the underline for the next lines, and highlight short words held for a long time with a glow (they glow before they're sung)
 - Timing offset, in case the lyrics run early or late
 - Korean romanization style
 - App language: English or Spanish

@@ -152,6 +152,19 @@ button.nav.standalone { margin-top: 10px; }
 .font-option.selected { box-shadow: inset 0 0 0 2px #fff; }
 .font-option .name { font-weight: 600; font-size: 1.05rem; }
 .font-option .sample { font-weight: 700; font-size: 1.6rem; letter-spacing: 0.04em; }
+/* Underscore style picker: each option loops a sample line in its style (the
+   option carries its own data-underline, as #lyrics does). */
+.underline-current { flex-shrink: 1; min-width: 0; max-width: 50%; text-align: right; }
+.underline-option .sample { font-family: var(--lyrics-font); font-size: 1.3rem; letter-spacing: normal; line-height: 1.45; }
+/* Two-line previews make the list taller than the sheet: it scrolls, the toggle stays. */
+#underline-list { min-height: 0; }
+.underline-option .word { color: var(--dim); }
+.underline-option .word.now,
+.underline-option .word.sung { color: var(--fg); }
+/* "Always show underscore for next lines", as on the lyrics (animated styles only). */
+#underline-list.show-next .underline-option:is([data-underline='animated'], [data-underline='sweep']) .word:not(.sung) {
+  background-image: linear-gradient(currentColor, currentColor);
+}
 button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 #lyrics {
@@ -197,6 +210,21 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
    updateCountdown marks faded dots .off, last first. Current and sung lines
    show none. */
 .line { position: relative; }
+/* Lines sung at the same time (duets, an echo over the main voice) sit in a
+   rounded box, brighter while it plays. Not positioned, so the lines' offsets
+   stay relative to #lyrics. Room on top for the first line's dots. */
+.overlap-group {
+  margin: 0 -12px 22px;
+  /* Minus the 3px border, so the text lines up with the lines outside. */
+  padding: 17px 9px 1px;
+  border-radius: 16px;
+  /* As thick as the underscore: dim like an upcoming line, white while it plays. */
+  border: 3px solid var(--dim);
+  background: rgba(255, 255, 255, 0.05);
+  transition: background-color 0.3s, border-color 0.3s;
+}
+.overlap-group.active { background: rgba(255, 255, 255, 0.1); border-color: var(--fg); }
+.overlap-group > .line:last-child { margin-bottom: 14px; }
 .line .dots { position: absolute; left: 0; top: -15px; display: none; gap: 6px; pointer-events: none; }
 .countdown-dots #lyrics.synced .line .dots { display: flex; }
 .line .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--fg); transition: opacity 0.35s, transform 0.35s; }
@@ -242,6 +270,8 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   padding-bottom: 4px;
   background: none center bottom / 100% 3px no-repeat;
 }
+/* Dash-joined syllables: a little room before the next one. */
+.word.joined { margin-right: 0.12em; }
 .word.now,
 .underline-next #lyrics.synced .line.current:not(.ended) .word:not(.sung),
 .underline-next #lyrics.synced .line:not(.previous):not(.current) .word {
@@ -259,11 +289,13 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   background-position: right bottom;
   background-size: min(calc(var(--bl, var(--bl0, 99)) * 1em), 100%) 3px;
 }
-/* Not only .now: the glow starts building up before its word. Size (--r)
-   and opacity (--a) both follow --wg, unless set apart (--wgr / --wga). With
-   "always show underscore for next lines", held words ahead show their glow
-   at full size (--wp) but see-through, until theirs builds up. */
-[data-underline='sweep'] .word {
+/* The glow (animated styles with "highlight short words with long times":
+   data-glow). Not only .now: the glow starts building up before its word.
+   Size (--r) and opacity (--a) both follow --wg, unless set apart (--wgr /
+   --wga). Held words ahead show their glow at full size (--wp) but
+   see-through, until theirs builds up. "Always show underscore for next
+   lines" doesn't touch it: each toggle has its own feature. */
+[data-glow] .word {
   --r: var(--wgr, var(--wg, 0));
   --a: var(--wga, var(--wg, 0));
   /* Opacity tops out at 1; the size (--r) keeps growing with the held time.
@@ -275,7 +307,7 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   position: relative;
   z-index: 0;
 }
-[data-underline='sweep'] .word::before {
+[data-glow] .word::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -285,8 +317,9 @@ button.nav svg { width: 20px; height: 20px; fill: none; stroke: var(--mid); stro
   pointer-events: none;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--fg) calc(var(--ac) * 40%), transparent), transparent);
 }
-.underline-next[data-underline='sweep'] #lyrics.synced .line.current:not(.ended) .word:not(.sung):not(.now),
-.underline-next[data-underline='sweep'] #lyrics.synced .line:not(.previous):not(.current) .word {
+#lyrics.synced[data-glow] .line.current:not(.ended) .word:not(.sung):not(.now),
+#lyrics.synced[data-glow] .line:not(.previous):not(.current) .word,
+.underline-option[data-glow] .word:not(.sung):not(.now) {
   --r: var(--wgr, var(--wg, var(--wp, 0)));
   --a: var(--wga, var(--wg, min(var(--future-alpha-max), calc(var(--wp, 0) * var(--future-alpha-gain)))));
 }
